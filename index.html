@@ -1,9 +1,11 @@
 ﻿<!DOCTYPE html>
 <!-- ============================================================
-     SHANYAO 首页 — v2 修复版 (2026-12-21)
-     改动：管理侧栏"页面"列表滚动容器补 min-h-0 + overscroll-contain，
-           修复工具一多就把侧栏撑破、滚轮滚不到底部无法管理的问题。
-     旧版原样备份：index_v1_原版备份.html
+     SHANYAO 首页 — v3 结构修复版 (2026-12-21)
+     改动：修复管理侧栏标签错位——原"页面/访问记录"列表被多余闭合标签
+           挤出滚动容器、直接撑破侧栏，导致滚轮滚不到底无法管理；现将
+           列表移回滚动容器内，并把"访问记录"从"页面"内提出为平级。
+           v2 的 min-h-0 + overscroll-contain 继续保留。
+     旧版原样保留：index_v1_原版备份.html、index_滚动修复_v2.html
      ============================================================ -->
 <html lang="zh-CN">
 <head>
@@ -349,25 +351,8 @@
                         <div id="adminWidgetList" class="space-y-2.5"></div>
                     </section>
                 </div>
-            </div>
 
                 <div id="adminPageSection" class="hidden space-y-6">
-                <div id="adminLogSection" class="hidden space-y-4">
-                    <section class="space-y-3">
-                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">访问记录</h3>
-                        <p class="text-[10px] text-neutral-400 font-light">主页访问（每会话1次）与小工具使用记录，最近 500 条。</p>
-                        <div class="flex gap-2 flex-wrap">
-                            <button onclick="loadLogs()" class="py-2 px-3 text-[10px] tracking-wider bg-black text-white rounded-sm">刷新</button>
-                            <span id="logCount" class="text-[10px] text-neutral-400 self-center"></span>
-                        </div>
-                        <div class="overflow-x-auto border border-neutral-100 rounded">
-                            <table class="w-full text-[10px] font-light">
-                                <thead class="bg-neutral-50 text-neutral-400"><tr><th class="text-left p-2">时间</th><th class="text-left p-2">类型</th><th class="text-left p-2">详情</th></tr></thead>
-                                <tbody id="logTableBody" class="divide-y divide-neutral-100"></tbody>
-                            </table>
-                        </div>
-                    </section>
-                </div>
                     <section class="space-y-3">
                         <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">生成独立小工具页面</h3>
                         <p class="text-[10px] text-neutral-400 font-light leading-relaxed">粘贴网页 HTML 代码，系统生成独立页面并托管至 widgets/ 目录，同时同步链接到「小工具」展示页。</p>
@@ -388,6 +373,22 @@
                         <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">小工具访问密码</h3>
                         <p class="text-[10px] text-neutral-400 font-light leading-relaxed">每个小工具可设置独立密码。新建时留空则使用默认密码；下方已���署列表中可单独修改每个工具的密码。</p>
                         <p id="wpPwHint" class="text-[10px] text-neutral-400">默认密码：8888</p>
+                    </section>
+                </div>
+                <div id="adminLogSection" class="hidden space-y-4">
+                    <section class="space-y-3">
+                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">访问记录</h3>
+                        <p class="text-[10px] text-neutral-400 font-light">主页访问（每会话1次）与小工具使用记录，最近 500 条。</p>
+                        <div class="flex gap-2 flex-wrap">
+                            <button onclick="loadLogs()" class="py-2 px-3 text-[10px] tracking-wider bg-black text-white rounded-sm">刷新</button>
+                            <span id="logCount" class="text-[10px] text-neutral-400 self-center"></span>
+                        </div>
+                        <div class="overflow-x-auto border border-neutral-100 rounded">
+                            <table class="w-full text-[10px] font-light">
+                                <thead class="bg-neutral-50 text-neutral-400"><tr><th class="text-left p-2">时间</th><th class="text-left p-2">类型</th><th class="text-left p-2">详情</th></tr></thead>
+                                <tbody id="logTableBody" class="divide-y divide-neutral-100"></tbody>
+                            </table>
+                        </div>
                     </section>
                 </div>
             </div>
