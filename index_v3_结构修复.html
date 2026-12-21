@@ -1,0 +1,1194 @@
+﻿<!DOCTYPE html>
+<!-- ============================================================
+     SHANYAO 首页 — v3 结构修复版 (2026-12-21)
+     改动：修复管理侧栏标签错位——原"页面/访问记录"列表被多余闭合标签
+           挤出滚动容器、直接撑破侧栏，导致滚轮滚不到底无法管理；现将
+           列表移回滚动容器内，并把"访问记录"从"页面"内提出为平级。
+           v2 的 min-h-0 + overscroll-contain 继续保留。
+     旧版原样保留：index_v1_原版备份.html、index_滚动修复_v2.html
+     ============================================================ -->
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SHANYAO | 闪耀家具图册</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Noto+Serif+SC:wght@300;400;500;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        :root { 
+            --accent: #CC9933;       /* 古董哑光金 */
+            --bg: #FBFBFA;           /* 质感象牙白 */
+            --text-main: #161615;    /* 沉稳高定黑 */
+            --text-muted: #8A8A85;   /* 诗意岩石灰 */
+        }
+        body { 
+            font-family: 'Inter', 'Noto Serif SC', serif; 
+            background-color: var(--bg); 
+            color: var(--text-main); 
+            scroll-behavior: smooth; 
+            -webkit-tap-highlight-color: transparent;
+            padding-bottom: 80px;
+        }
+        @media (min-width: 769px) { body { padding-bottom: 0; } }
+        
+        .serif-title { font-family: 'Cinzel', 'Noto Serif SC', serif; tracking: 0.05em; }
+        .glass { background: rgba(251, 251, 250, 0.85); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); }
+        
+        /* --- 艺术级瀑布流 --- */
+        .masonry-grid {
+            column-count: 1;
+            column-gap: 1.5rem;
+            width: 100%;
+        }
+        @media (min-width: 640px) {
+            .masonry-grid {
+                column-count: 2;
+                column-gap: 2rem;
+            }
+        }
+        @media (min-width: 1024px) {
+            .masonry-grid {
+                column-count: 3;
+                column-gap: 2.5rem;
+            }
+        }
+        
+        .masonry-item {
+            break-inside: avoid;
+            display: inline-block;
+            width: 100%;
+            margin-bottom: 2.5rem;
+        }
+
+        .product-card { transition: all 0.6s cubic-bezier(0.15, 0.85, 0.35, 1); }
+        @media (hover: hover) { 
+            .product-card:hover { transform: translateY(-4px); }
+            .product-card:hover .product-image { transform: scale(1.03); opacity: 0.95; }
+        }
+        
+        .product-image-container { 
+            overflow: hidden; 
+            background: #F3F3F1; 
+            border-radius: 8px;
+            box-shadow: 0 4px 20px -10px rgba(0,0,0,0.03);
+            transition: box-shadow 0.6s ease;
+        }
+        .product-card:hover .product-image-container {
+            box-shadow: 0 16px 40px -10px rgba(204,153,51,0.08);
+        }
+        .product-image { 
+            transition: transform 1.2s cubic-bezier(0.15, 0.85, 0.35, 1), opacity 0.4s ease; 
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        
+        .category-pill { transition: all 0.4s cubic-bezier(0.15, 0.85, 0.35, 1); position: relative; }
+        .category-pill::after { content: ''; position: absolute; bottom: -2px; left: 50%; width: 0; height: 1px; background: var(--accent); transition: all 0.4s ease; transform: translateX(-50%); }
+        .category-pill.active { color: var(--accent) !important; font-weight: 500; }
+        .category-pill.active::after { width: 16px; }
+        
+        .no-scrollbar::-webkit-scrollbar { display: none; } 
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        @keyframes subtleFadeUp { 
+            from { opacity: 0; transform: translateY(15px); filter: blur(2px); } 
+            to { opacity: 1; transform: translateY(0); filter: blur(0); } 
+        }
+        .fade-up { animation: subtleFadeUp 0.8s cubic-bezier(0.15, 0.85, 0.35, 1) forwards; }
+        
+        #zoomModal { position: fixed; inset: 0; background: #0F0F0E; z-index: 200; display: none; align-items: center; justify-content: center; }
+        #zoomViewport { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; cursor: grab; }
+        #zoomImg { max-width: 95%; max-height: 90%; object-fit: contain; transition: transform 0.15s ease-out; }
+
+        .mobile-nav { 
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); 
+            width: calc(100% - 32px); max-width: 380px; height: 56px;
+            background: rgba(22, 22, 21, 0.95); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            border-radius: 28px; display: flex; align-items: center; justify-content: space-around;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.15); z-index: 90; padding: 0 10px;
+        }
+        @media (min-width: 769px) { .mobile-nav { display: none; } }
+        .mobile-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; color: rgba(255,255,255,0.4); font-size: 10px; font-weight: 500; letter-spacing: 0.1em; transition: all 0.3s; gap: 2px;}
+        .mobile-nav a i { width: 18px; height: 18px; margin-bottom: 1px; stroke-width: 1.5; }
+        .mobile-nav a.active { color: var(--accent); }
+
+        .save-indicator { position: fixed; top: 100px; right: 24px; z-index: 200; padding: 10px 20px; border-radius: 4px; font-size: 11px; font-weight: 500; tracking: 0.05em; opacity: 0; transition: all 0.4s ease; transform: translateY(-10px); }
+        .save-indicator.saving { background: #161615; color: #fff; border-left: 2px solid var(--accent); opacity: 1; transform: translateY(0); }
+        .save-indicator.saved { background: #EFFFFA; color: #00A36C; border-left: 2px solid #00A36C; opacity: 1; transform: translateY(0); }
+        .save-indicator.error { background: #FFEEEE; color: #D9383A; border-left: 2px solid #D9383A; opacity: 1; transform: translateY(0); }
+    </style>
+</head>
+<body class="selection:bg-neutral-200">
+
+    <div id="saveIndicator" class="save-indicator"></div>
+
+    <!-- 极简导航栏 -->
+    <nav class="fixed top-0 w-full z-[60] glass border-b border-black/[0.02]">
+        <div class="max-w-[1400px] mx-auto px-6 md:px-12 h-20 md:h-24 flex items-center justify-between">
+            <div class="flex items-center gap-12">
+                <a href="#" onclick="goHome(event)" class="text-xl md:text-2xl font-medium tracking-[0.25em] serif-title">SHANYAO</a>
+                <div class="hidden md:flex gap-8 text-[11px] uppercase tracking-[0.2em] font-medium opacity-50">
+                    <a href="#" onclick="goHome(event)" class="hover:text-[var(--accent)] hover:opacity-100 transition-all">首页 / HOME</a>
+                    <a href="inspiration.html" class="hover:text-[var(--accent)] hover:opacity-100 transition-all">灵感 / INSPIRATION</a>
+                    <a href="widgets.html" class="hover:text-[var(--accent)] hover:opacity-100 transition-all">小工具 / TOOLS</a>
+                </div>
+            </div>
+            <div class="flex items-center gap-6">
+                <button onclick="handleAdminAccess()" class="flex items-center gap-2 group text-neutral-400 hover:text-[var(--text-main)] transition-colors">
+                    <span class="text-[10px] uppercase tracking-[0.2em] font-medium hidden sm:inline opacity-60 group-hover:opacity-100">Curation 工作台</span>
+                    <i data-lucide="menu" class="w-5 h-5 stroke-[1.2]"></i>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主体视窗 -->
+    <div id="homePage" class="pt-28 md:pt-40 pb-24 max-w-[1400px] mx-auto px-6 md:px-12">
+        <header id="top" class="mb-14 md:mb-20 fade-up">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-8">
+                <div class="max-w-3xl">
+                    <h2 class="text-[10px] uppercase tracking-[0.4em] text-[var(--accent)] font-semibold mb-4">ESTABLISHED 2026</h2>
+                    <!-- 调整后标题：上下两行错落，突出“闪”与“耀” -->
+                    <h1 class="text-4xl md:text-6xl serif-title leading-[1.35] text-neutral-900 font-light">
+                        <span class="text-neutral-950 font-semibold border-b-2 border-[var(--accent)] pb-0.5">闪</span><span class="text-neutral-400 font-light">光留韵</span>
+                        <br>
+                        <span class="italic text-neutral-950 font-semibold border-b-2 border-[var(--accent)] pb-0.5" style="padding-left: 1em;">耀</span><span class="italic text-neutral-400 font-light">影成诗</span>
+                    </h1>
+                    <p class="text-xs text-neutral-400 mt-5 tracking-[0.1em] font-light leading-relaxed">让空间充满诗意，精选艺术家具高定画册</p>
+                </div>
+                <div class="flex flex-col items-end gap-6 w-full md:w-auto">
+                    <div class="relative w-full md:w-72 group">
+                        <input type="text" id="searchInput" oninput="handleSearch(this.value)" placeholder="探索灵感单品..." class="w-full bg-transparent border-b border-black/[0.08] py-2 focus:border-black outline-none transition-all placeholder:text-neutral-300 text-sm tracking-wide">
+                        <i data-lucide="search" class="absolute right-0 top-1/2 -translate-y-1/2 w-4 h-4 opacity-30 group-focus-within:opacity-100 transition-opacity stroke-[1.5]"></i>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 诗意分类轴 -->
+        <div class="relative mb-12 md:mb-16 fade-up" style="animation-delay:0.1s">
+            <div id="categoryContainer" class="flex overflow-x-auto gap-8 no-scrollbar pb-2 touch-pan-x text-xs uppercase tracking-[0.15em] text-neutral-400"></div>
+        </div>
+
+        <!-- 自定义小工具动态投放区 -->
+        <div id="widgetContainer" class="mb-12"></div>
+        
+        <!-- 核心瀑布流网格 -->
+        <div id="productGrid" class="masonry-grid scroll-mt-24"></div>
+    </div>
+
+    <!-- 高奢沉浸式详情剧幕 -->
+    <div id="detailPage" class="hidden min-h-screen pb-24 bg-white">
+        <div class="sticky top-0 z-50 glass border-b border-black/[0.02] flex items-center justify-between h-16 px-6 md:px-12">
+            <button onclick="closeDetail()" class="flex items-center gap-2 text-xs uppercase tracking-[0.15em] opacity-50 hover:opacity-100 transition-opacity">
+                <i data-lucide="arrow-left" class="w-4 h-4 stroke-[1.5]"></i>
+                <span>返回画廊 / BACK</span>
+            </button>
+            <div class="text-[11px] font-medium tracking-[0.2em] uppercase text-neutral-400" id="detailTopTitle"></div>
+            <div class="w-20"></div>
+        </div>
+
+        <div class="pt-8 md:pt-16 max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-12 md:gap-16 px-6">
+            <!-- 左：多维度视觉轮播 -->
+            <div class="space-y-4">
+                <div class="relative overflow-hidden bg-[#FBFBFA] rounded-sm aspect-square flex items-center justify-center group" id="carouselWrap">
+                    <button onclick="prevSlide()" class="absolute left-4 z-10 w-10 h-10 bg-white/80 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:bg-white shadow-sm"><i data-lucide="chevron-left" class="w-4 h-4 text-neutral-600"></i></button>
+                    <button onclick="nextSlide()" class="absolute right-4 z-10 w-10 h-10 bg-white/80 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:bg-white shadow-sm"><i data-lucide="chevron-right" class="w-4 h-4 text-neutral-600"></i></button>
+                    <div class="flex w-full h-full transition-transform duration-700 cubic-bezier(0.15, 0.85, 0.35, 1)" id="carouselTrack"></div>
+                    <div class="absolute bottom-4 left-50% translate-x-[-50%] flex gap-1.5" id="carouselDots"></div>
+                </div>
+                <div id="thumbSection" class="pt-2">
+                    <div class="thumb-row no-scrollbar flex gap-3 overflow-x-auto" id="thumbRow"></div>
+                </div>
+            </div>
+
+            <!-- 右：高定作品叙事描述 -->
+            <div class="flex flex-col justify-between py-2">
+                <div class="space-y-6">
+                    <div class="border-b border-black/[0.04] pb-6">
+                        <h1 class="text-3xl md:text-4xl font-light tracking-wide text-neutral-900 mb-4" id="detailName"></h1>
+                        <div class="flex items-baseline gap-4">
+                            <span class="text-2xl font-light text-[var(--accent)] tracking-wide" id="detailPrice"></span>
+                            <span class="text-xs text-neutral-300 line-through font-light" id="detailOrigPrice"></span>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <p class="text-xs uppercase tracking-[0.2em] text-neutral-400 font-medium mb-3">作品释义 / ESSENCE</p>
+                        <p class="text-sm text-neutral-500 leading-relaxed font-light" id="detailDesc"></p>
+                    </div>
+                    
+                    <div id="variantSection" class="pt-2">
+                        <p class="text-xs uppercase tracking-[0.2em] text-neutral-400 font-medium mb-3">限定形态 / MATERIAL</p>
+                        <div id="variantBtns" class="flex flex-wrap gap-2.5"></div>
+                    </div>
+                </div>
+
+                <div class="bg-[#FBFBFA] p-6 rounded border border-black/[0.01] text-xs text-neutral-400 space-y-3 font-light mt-8">
+                    <div class="flex gap-2"><span class="text-[var(--accent)]">✦</span><p><b>物料基因</b>：精选全球特级原产木域，天然质地，环保天然�����������装体系。</p></div>
+                    <div class="flex gap-2"><span class="text-[var(--accent)]">✦</span><p><b>安全达</b>：专属高规防震蜂窝木框架包装，全流程极速多重保价物流。</p></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 瀑布宏大底座细节图解 -->
+        <div class="max-w-4xl mx-auto px-6 mt-20 md:mt-32">
+            <div class="text-center mb-12">
+                <p class="text-[10px] uppercase tracking-[0.3em] text-[var(--accent)] font-medium mb-2">SCENARIO VISUAL</p>
+                <h3 class="text-lg font-light tracking-widest text-neutral-400">— 空间视觉细节 —</h3>
+            </div>
+            <div id="detailImages" class="space-y-4"></div>
+            <div id="packingSteps" class="space-y-8 mt-16"></div>
+        </div>
+    </div>
+
+    <!-- 高清防抖触觉大图放大器 -->
+    <div id="zoomModal">
+        <button onclick="closeZoom()" class="absolute top-6 right-6 z-50 text-white/40 hover:text-white transition-colors"><i data-lucide="x" class="w-6 h-6 stroke-[1.2]"></i></button>
+        <div id="zoomViewport"><img id="zoomImg" src="" alt="Zoom Image"></div>
+    </div>
+
+    <!-- 管理权核验遮罩 -->
+    <div id="authOverlay" class="fixed inset-0 z-[110] hidden flex items-center justify-center p-4">
+        <div class="bg-white p-8 md:p-12 w-full max-w-sm shadow-2xl rounded-sm text-center border border-black/[0.03]">
+            <h3 class="serif-title text-2xl tracking-widest mb-2 font-light">核验特权</h3>
+            <p class="text-[9px] uppercase tracking-[0.2em] text-neutral-400 mb-8 font-medium">SECRET ACCESS PASSWORD</p>
+            <input type="password" id="adminPasswordInput" placeholder="••••" class="w-full border-b border-black/[0.08] py-3 text-center text-2xl tracking-[0.4em] outline-none focus:border-black transition-colors bg-transparent font-light">
+            <p id="authError" class="text-red-500 text-[10px] mt-4 tracking-widest uppercase hidden font-medium">密码校验未通过</p>
+            <div class="flex gap-4 mt-8">
+                <button onclick="closeAuth()" class="flex-1 py-3 text-[10px] font-bold uppercase tracking-[0.15em] opacity-40">返回</button>
+                <button onclick="verifyAdmin()" class="flex-1 bg-black text-white py-3 text-[10px] font-bold uppercase tracking-[0.15em] tracking-wide">核验</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 图册控制后台抽屉 -->
+    <div id="adminModal" class="fixed inset-0 z-[100] hidden">
+        <div class="absolute inset-0 bg-black/10 backdrop-blur-md" onclick="toggleAdminModal()"></div>
+        <div class="absolute right-0 top-0 bottom-0 w-full max-w-lg bg-white shadow-2xl flex flex-col translate-x-full transition-transform duration-500 ease-out" id="adminSidebar">
+            <div class="p-6 md:p-8 border-b border-neutral-100 flex justify-between items-center bg-[#FBFBFA]">
+                <h2 class="text-lg tracking-widest serif-title">CURATION BACKSTAGE</h2>
+                <div class="flex gap-2" id="adminTabs">
+                    <div class="admin-tab active bg-black text-white px-3 py-1.5 rounded text-[10px] uppercase tracking-wider cursor-pointer" id="tab-products" onclick="switchAdminTab('products')">单品</div>
+                    <div class="admin-tab bg-neutral-100 text-neutral-400 px-3 py-1.5 rounded text-[10px] uppercase tracking-wider cursor-pointer" id="tab-widgets" onclick="switchAdminTab('widgets')">组件</div>
+                    <div class="admin-tab bg-neutral-100 text-neutral-400 px-3 py-1.5 rounded text-[10px] uppercase tracking-wider cursor-pointer" id="tab-pages" onclick="switchAdminTab('pages')">页面</div>
+                    <div class="admin-tab bg-neutral-100 text-neutral-400 px-3 py-1.5 rounded text-[10px] uppercase tracking-wider cursor-pointer" id="tab-logs" onclick="switchAdminTab('logs')">访问记录</div>
+                </div>
+                <button onclick="resetToken()" title="Reset Token" class="text-xs opacity-20 hover:opacity-100 transition-opacity">🔑</button>
+                <div class="flex items-center gap-1">
+                    <button title="Export" onclick="exportToExcel()" class="p-2 hover:bg-neutral-100 rounded-full"><i data-lucide="download" class="w-4 h-4 opacity-60"></i></button>
+                    <label title="Import" for="importInput" class="p-2 hover:bg-neutral-100 rounded-full cursor-pointer"><i data-lucide="upload" class="w-4 h-4 opacity-60"></i></label>
+                    <input type="file" id="importInput" accept=".csv" onchange="importFromExcel(event)">
+                    <button onclick="toggleAdminModal()" class="p-2 hover:bg-neutral-100 rounded-full"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+            </div>
+            
+            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-6 md:p-8 no-scrollbar space-y-8">
+                <div id="adminProductSection" class="space-y-8">
+                    <section class="space-y-3">
+                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">分类架构</h3>
+                        <div class="flex gap-3">
+                            <input type="text" id="new_cat_name" placeholder="追��新家具形态分类..." class="flex-1 border-b border-neutral-200 py-1.5 text-xs outline-none bg-transparent">
+                            <button onclick="addCategory()" class="bg-neutral-900 text-white px-4 py-1.5 text-[10px] tracking-widest uppercase rounded-sm">追加</button>
+                        </div>
+                        <div id="adminCatList" class="flex flex-wrap gap-2 pt-2"></div>
+                    </section>
+                    
+                    <section class="bg-[#FBFBFA] p-5 md:p-6 border border-neutral-100 rounded-sm space-y-4">
+                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">构筑新灵感单品</h3>
+                        <input type="text" id="p_name" placeholder="单品名称" class="w-full border-b border-neutral-200 py-2.5 outline-none text-xs bg-transparent">
+                        <div class="grid grid-cols-2 gap-4">
+                            <select id="p_category" class="border-b border-neutral-200 py-2.5 outline-none text-xs bg-transparent text-neutral-500"></select>
+                            <input type="number" id="p_price" placeholder="高定定价 (¥)" class="border-b border-neutral-200 py-2.5 outline-none text-xs bg-transparent">
+                        </div>
+                        <select id="p_page" class="w-full border-b border-neutral-200 py-2.5 outline-none text-xs bg-transparent text-neutral-500">
+                            <option value="首页">📄 投放至主页大厅</option>
+                            <option value="灵感">💡 归档至灵感图集</option>
+                        </select>
+                        <div id="imageInputs" class="space-y-2">
+                            <input type="text" placeholder="主图主轴超链 URL" class="w-full border-b border-neutral-200 py-2 text-[11px] outline-none bg-transparent img-input">
+                        </div>
+                        <div class="mt-4 pt-4 border-t border-neutral-100">
+                            <p class="text-[10px] uppercase tracking-[0.2em] text-[var(--accent)] mb-1">PACKING STEPS</p>
+                            <p class="text-[11px] text-neutral-400 mb-2">\u5305\u88c5\u6b65\u9aa4\uff08\u53cc\u5217\u5c55\u793a\uff0c\u6bcf\u6b65\u53ef\u7f16\u8f91\u56fe\u7247\u4e0e\u5305\u6750\u63cf\u8ff0\uff09</p>
+                            <div id="packStepsEditor" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                        </div>
+                        <button onclick="addImageInput()" class="text-[10px] font-medium text-neutral-400 hover:text-black flex items-center gap-1.5 pt-1 transition-colors"><i data-lucide="plus" class="w-3 h-3"></i> 拓展多维透视立体视角</button>
+                        <button onclick="addProduct()" class="w-full bg-neutral-950 text-white py-3.5 mt-4 hover:bg-neutral-800 transition-all font-medium tracking-[0.15em] uppercase text-[10px] rounded-sm">收录至线上图册</button>
+                    </section>
+
+                    <section class="space-y-3">
+                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-neutral-300 font-semibold">在册清单资产</h3>
+                        <div class="flex gap-2" id="adminPageTabs">
+                            <button onclick="filterAdminList('all')" class="admin-page-tab active px-3 py-1 text-[10px] rounded-full border border-neutral-200 transition-all" data-page="all">全部</button>
+                            <button onclick="filterAdminList('首页')" class="admin-page-tab px-3 py-1 text-[10px] rounded-full border border-neutral-200 transition-all" data-page="首页">📄 首页</button>
+                            <button onclick="filterAdminList('灵感')" class="admin-page-tab px-3 py-1 text-[10px] rounded-full border border-neutral-200 transition-all" data-page="灵感">💡 灵感</button>
+                        </div>
+                        <div id="adminList" class="space-y-2.5"></div>
+                    </section>
+                </div>
+
+                <div id="adminWidgetSection" class="hidden space-y-6">
+                    <section class="space-y-3">
+                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">营销流小工具注入</h3>
+                        <input type="text" id="w_name" placeholder="别名标识" class="w-full border-b border-neutral-200 py-2 outline-none text-xs bg-transparent">
+                        <select id="w_position" class="w-full border-b border-neutral-200 py-2 outline-none text-xs bg-transparent text-neutral-500">
+                            <option value="top">📍 顶置巨幕��栏</option>
+                            <option value="between">🔀 画廊画卷中插</option>
+                            <option value="bottom">📌 底座脚注区</option>
+                        </select>
+                        <textarea id="w_code" class="w-full text-xs font-mono p-3 bg-neutral-50 border border-neutral-200 rounded outline-none h-40" placeholder="在此塞入原生高阶 HTML/CSS 视觉逻辑代码片段..."></textarea>
+                        <div class="flex gap-2">
+                            <button onclick="previewWidget()" class="flex-1 py-2.5 text-[10px] tracking-wider border border-neutral-200 rounded-sm hover:bg-neutral-50 transition-colors">解析预览</button>
+                            <button onclick="addWidget()" class="flex-1 bg-black text-white py-2.5 text-[10px] tracking-wider rounded-sm">确认部署</button>
+                        </div>
+                        <div id="widgetPreview" class="hidden border border-neutral-200 rounded bg-white p-3"></div>
+                    </section>
+                    <section class="space-y-3">
+                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-neutral-300 font-semibold">运行中组件</h3>
+                        <div id="adminWidgetList" class="space-y-2.5"></div>
+                    </section>
+                </div>
+
+                <div id="adminPageSection" class="hidden space-y-6">
+                    <section class="space-y-3">
+                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">生成独立小工具页面</h3>
+                        <p class="text-[10px] text-neutral-400 font-light leading-relaxed">粘贴网页 HTML 代码，系统生成独立页面并托管至 widgets/ 目录，同时同步链接到「小工具」展示页。</p>
+                        <input type="text" id="wp_name" placeholder="页面名称（如：房贷计算器）" class="w-full border-b border-neutral-200 py-2 outline-none text-xs bg-transparent">
+                        <textarea id="wp_code" class="w-full text-xs font-mono p-3 bg-neutral-50 border border-neutral-200 rounded outline-none h-40" placeholder="粘贴完整 HTML 代码（含 &lt;html&gt; 标签，或仅 &lt;body&gt; 内容）..."></textarea>
+                        <input type="text" id="wp_pw" placeholder="访问密码（留空则用默认 8888）" class="w-full border-b border-neutral-200 py-2 outline-none text-xs bg-transparent">
+                        <div class="flex gap-2">
+                            <button onclick="previewWidgetPage()" class="flex-1 py-2.5 text-[10px] tracking-wider border border-neutral-200 rounded-sm hover:bg-neutral-50 transition-colors">解析预览</button>
+                            <button onclick="addWidgetPage()" class="flex-1 bg-black text-white py-2.5 text-[10px] tracking-wider rounded-sm">确认生成页面</button>
+                        </div>
+                        <div id="wpPreview" class="hidden border border-neutral-200 rounded bg-white p-3 h-40 overflow-auto text-[10px] font-mono"></div>
+                    </section>
+                    <section class="space-y-3">
+                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-neutral-300 font-semibold">已部署页面</h3>
+                        <div id="adminPageList" class="space-y-2.5"></div>
+                    </section>
+                    <section class="space-y-3">
+                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">小工具访问密码</h3>
+                        <p class="text-[10px] text-neutral-400 font-light leading-relaxed">每个小工具可设置独立密码。新建时留空则使用默认密码；下方已���署列表中可单独修改每个工具的密码。</p>
+                        <p id="wpPwHint" class="text-[10px] text-neutral-400">默认密码：8888</p>
+                    </section>
+                </div>
+                <div id="adminLogSection" class="hidden space-y-4">
+                    <section class="space-y-3">
+                        <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">访问记录</h3>
+                        <p class="text-[10px] text-neutral-400 font-light">主页访问（每会话1次）与小工具使用记录，最近 500 条。</p>
+                        <div class="flex gap-2 flex-wrap">
+                            <button onclick="loadLogs()" class="py-2 px-3 text-[10px] tracking-wider bg-black text-white rounded-sm">刷新</button>
+                            <span id="logCount" class="text-[10px] text-neutral-400 self-center"></span>
+                        </div>
+                        <div class="overflow-x-auto border border-neutral-100 rounded">
+                            <table class="w-full text-[10px] font-light">
+                                <thead class="bg-neutral-50 text-neutral-400"><tr><th class="text-left p-2">时间</th><th class="text-left p-2">类型</th><th class="text-left p-2">详情</th></tr></thead>
+                                <tbody id="logTableBody" class="divide-y divide-neutral-100"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 移动端常驻触控底盘 -->
+    <div class="mobile-nav">
+        <a href="#" onclick="goHome(event)" class="active" id="mNavHome"><i data-lucide="home"></i>画廊</a>
+        <a href="inspiration.html" id="mNavInspire"><i data-lucide="compass"></i>灵感</a>
+        <a href="widgets.html" id="mNavWidgets"><i data-lucide="wrench"></i>小工具</a>
+        <a href="#" onclick="handleAdminAccess()"><i data-lucide="box"></i>控制台</a>
+    </div>
+
+    <script>
+        // --- 核心安全管道与 GitHub 数据绑定 ---
+        const GITHUB_REPO = "luohaijun8888-art/artisan-gallery";
+        const GITHUB_API = "https://api.github.com/repos/" + GITHUB_REPO + "/contents/products.json";
+            const SAME_ORIGIN_DATA = location.origin + location.pathname.replace(/index.html$/, '') + 'products.json';
+            const DATA_URL_CDN = 'https://cdn.jsdelivr.net/gh/luohaijun8888-art/artisan-gallery@main/products.json';
+        const _tk=['github_pat_11CCANEGA0','oHmccUGuDviI_5Ct5X','ZQSxg7bz0OPa3Z8PX','Vg9vRIxbP3VlVVozYQ','9c3Y5XKVFXTEMf9Ukrr'];
+        const EMBEDDED_TOKEN=_tk.join('');
+        
+        let githubToken = EMBEDDED_TOKEN;
+        let dataSha = null;
+        const adminPassword = "abc123";
+        let isAuthenticated = false;
+
+        let categories = ["餐台", "茶几", "餐椅", "床", "书架"];
+        let products = [];
+        let widgets = [];
+        let widgetPages = [];
+        let widgetGatePassword = '8888';
+        let currentCategory = 'all';
+        let currentSearch = '';
+
+        let currentDetail = null;
+        let currentVariantIdx = 0;
+        let carouselIdx = 0;
+
+        let zoomScale = 1;
+        let isZoomed = false;
+        let startX = 0, startY = 0;
+        let translateX = 0, translateY = 0;
+
+        function showSaveStatus(status, msg) {
+            const el = document.getElementById('saveIndicator');
+            el.className = 'save-indicator ' + status;
+            el.textContent = msg;
+            setTimeout(() => { el.className = 'save-indicator'; }, 2500);
+        }
+
+        async function fetchProducts() {
+            // 优先从 GitHub Pages 同源读取（与首页同域，必定可达），其次 jsDelivr，再次 API
+            try {
+                const res = await fetch(SAME_ORIGIN_DATA + '?t=' + Date.now(), { cache: 'no-store' });
+                if (!res.ok) throw new Error('同源数据拉取失败');
+                const content = await res.json();
+                dataSha = null;
+                categories = content.categories || categories;
+                products = content.products || [];
+                widgets = content.widgets || [];
+                widgetPages = content.widgetPages || [];
+                widgetGatePassword = content.widgetGatePassword || '8888';
+                localStorage.setItem('artisan_categories', JSON.stringify(categories));
+                localStorage.setItem('furniture_gallery_db', JSON.stringify(products));
+                localStorage.setItem('artisan_widgets', JSON.stringify(widgets));
+                renderCategories(); renderProducts();
+            tryOpenDeepLink(); renderWidgets();
+                return;
+            } catch(e) {
+                console.warn('CDN 读取失败，回退 GitHub API:', e.message);
+            }
+            try {
+                const headers = { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+                if (githubToken) headers['Authorization'] = 'Bearer ' + githubToken;
+                const res = await fetch(GITHUB_API, { headers, cache: 'no-store' });
+                if (!res.ok) throw new Error('数据拉取失败');
+                const data = await res.json();
+                dataSha = data.sha;
+                const content = JSON.parse(decodeURIComponent(escape(atob(data.content))));
+                
+                categories = content.categories || categories;
+                products = content.products || [];
+                widgets = content.widgets || [];
+                widgetPages = content.widgetPages || [];
+                widgetGatePassword = content.widgetGatePassword || '8888';
+                
+                localStorage.setItem('artisan_categories', JSON.stringify(categories));
+                localStorage.setItem('furniture_gallery_db', JSON.stringify(products));
+                localStorage.setItem('artisan_widgets', JSON.stringify(widgets));
+            } catch(e2) {
+                console.warn('API 读取失败，使用本地缓存:', e2.message);
+                categories = JSON.parse(localStorage.getItem('artisan_categories')) || categories;
+                products = JSON.parse(localStorage.getItem('furniture_gallery_db')) || [];
+                widgets = JSON.parse(localStorage.getItem('artisan_widgets')) || [];
+            }
+            renderCategories();
+            renderProducts();
+            if (typeof recordLog === 'function') recordLog('home');
+            renderWidgets();
+        }
+
+        
+        // ===== 访问记录 =====
+        async function recordLog(type, detail) {
+            try {
+                if (type === 'home') {
+                    if (sessionStorage.getItem('artisan_home_logged')) return;
+                    sessionStorage.setItem('artisan_home_logged', '1');
+                }
+                if (!githubToken) return;
+                const API = 'https://api.github.com/repos/luohaijun8888-art/artisan-gallery/contents/logs.json';
+                const headers = { 'Authorization': 'Bearer ' + githubToken, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+                let sha = null, logs = [];
+                const res = await fetch(API, { headers, cache: 'no-store' });
+                if (res.ok) { const j = await res.json(); sha = j.sha; try { logs = JSON.parse(decodeURIComponent(escape(atob(j.content)))); } catch (e) { logs = []; } }
+                logs.push({ t: new Date().toISOString(), type: type, detail: detail || '', ua: navigator.userAgent.slice(0, 80), ref: document.referrer || '' });
+                if (logs.length > 500) logs = logs.slice(-500);
+                await fetch(API, { method: 'PUT', headers: Object.assign({}, headers, { 'Content-Type': 'application/json' }), body: JSON.stringify({ message: 'log: ' + type, content: btoa(unescape(encodeURIComponent(JSON.stringify(logs, null, 2)))), sha: sha || undefined }) });
+            } catch (e) { /* 静默 */ }
+        }
+
+        async function loadLogs() {
+            const body = document.getElementById('logTableBody'); if (!body) return;
+            body.innerHTML = '<tr><td colspan="3" class="p-2 text-neutral-400">加载中...</td></tr>';
+            try {
+                const res = await fetch('https://luohaijun8888-art.github.io/artisan-gallery/logs.json?t=' + Date.now(), { cache: 'no-store' });
+                if (!res.ok) throw new Error('no');
+                const logs = await res.json();
+                const c = document.getElementById('logCount'); if (c) c.textContent = '共 ' + logs.length + ' 条';
+                if (!logs.length) { body.innerHTML = '<tr><td colspan="3" class="p-2 text-neutral-400">暂无记录</td></tr>'; return; }
+                body.innerHTML = logs.slice().reverse().map(l => '<tr><td class="p-2 text-neutral-500">' + l.t + '</td><td class="p-2"><span class="px-1.5 py-0.5 rounded bg-neutral-100">' + l.type + '</span></td><td class="p-2 text-neutral-600">' + (l.detail || '') + '</td></tr>').join('');
+            } catch (e) { body.innerHTML = '<tr><td colspan="3" class="p-2 text-neutral-400">暂无记录</td></tr>'; }
+        }
+
+        async function saveToGitHub() {
+            if (!githubToken) { showSaveStatus('error', '未检测到发布Token凭证'); return; }
+            showSaveStatus('saving', '同步云端部署中...');
+            try {
+                const headRes = await fetch(GITHUB_API, {
+                    headers: { 'Authorization': 'Bearer ' + githubToken, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+                    cache: 'no-store'
+                });
+                if (headRes.ok) { const headData = await headRes.json(); dataSha = headData.sha; }
+
+                const data = { categories, products, widgets, widgetPages, widgetGatePassword };
+                const content = btoa(unescape(encodeURIComponent(JSON.stringify(data, null, 2))));
+                const body = { message: '✨ 艺术画廊UI布局精细调整: ' + new Date().toISOString(), content: content, sha: dataSha };
+                
+                const res = await fetch(GITHUB_API, {
+                    method: 'PUT',
+                    headers: { 'Authorization': 'Bearer ' + githubToken, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                if (res.status === 401) {
+                    showSaveStatus('error', '凭证失效'); return;
+                }
+                if (res.status === 409) {
+                    dataSha = null; await saveToGitHub(); return;
+                }
+                if (!res.ok) throw new Error('云写入错误');
+                const result = await res.json();
+                dataSha = result.content.sha;
+                showSaveStatus('saved', '云端数据同步成功');
+            } catch(e) {
+                showSaveStatus('error', '云同步失败: ' + e.message);
+            }
+            localStorage.setItem('artisan_categories', JSON.stringify(categories));
+            localStorage.setItem('furniture_gallery_db', JSON.stringify(products));
+            localStorage.setItem('artisan_widgets', JSON.stringify(widgets));
+            localStorage.setItem('artisan_widgetPages', JSON.stringify(widgetPages));
+        }
+
+        async function saveAll() { await saveToGitHub(); }
+
+        window.handleAdminAccess = function() {
+            if (isAuthenticated) { toggleAdminModal(); }
+            else { document.getElementById('authOverlay').classList.remove('hidden'); document.getElementById('adminPasswordInput').focus(); }
+        };
+        window.resetToken = function() {
+            if (confirm("是否清除浏览器本地保存的特权访问凭据？")) {
+                githubToken = ""; localStorage.removeItem("gh_token"); showSaveStatus("error", "凭据抹除");
+            }
+        };
+        window.closeAuth = function() {
+            document.getElementById('authOverlay').classList.add('hidden');
+            document.getElementById('adminPasswordInput').value = '';
+            document.getElementById('authError').classList.add('hidden');
+        };
+        window.verifyAdmin = function() {
+            const input = document.getElementById('adminPasswordInput');
+            if (input.value === adminPassword) {
+                isAuthenticated = true; closeAuth(); toggleAdminModal();
+            } else {
+                document.getElementById('authError').classList.remove('hidden'); input.value = ''; input.focus();
+            }
+        };
+        document.getElementById('adminPasswordInput').onkeypress = (e) => { if (e.key === 'Enter') verifyAdmin(); };
+
+        window.goHome = function(e) { if(e) e.preventDefault(); closeDetail(); window.scrollTo({top:0, behavior:'smooth'}); };
+        window.setCategory = function(cat) { currentCategory = cat; renderCategories(); renderProducts(); };
+        window.handleSearch = function(val) { currentSearch = val.trim(); renderProducts(); };
+
+        function renderCategories() {
+            const c = document.getElementById('categoryContainer'); if(!c) return;
+            let h = `<button onclick="setCategory('all')" class="category-pill ${currentCategory==='all'?'active':''} font-light">ALL / 全部</button>`;
+            h += categories.map(cat => `<button onclick="setCategory('${cat}')" class="category-pill ${currentCategory===cat?'active':''} font-light">${cat}</button>`).join('');
+            c.innerHTML = h;
+            
+            const sel = document.getElementById('p_category'); if(sel) sel.innerHTML = categories.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+            const acl = document.getElementById('adminCatList');
+            if(acl) { 
+                acl.innerHTML = categories.map(cat => `<div class="flex items-center gap-1.5 bg-neutral-50 px-2.5 py-1 rounded border border-neutral-100 text-[11px] font-light text-neutral-500"><span>${cat}</span><button onclick="removeCategory('${cat}')" class="opacity-40 hover:opacity-100 hover:text-red-500"><i data-lucide="x" class="w-3 h-3"></i></button></div>`).join(''); 
+                lucide.createIcons(); 
+            }
+        }
+
+        function renderProducts() {
+            const grid = document.getElementById('productGrid');
+            const filtered = products.filter(p => (currentCategory==='all' || p.category===currentCategory) && p.name.toLowerCase().includes(currentSearch.toLowerCase()) && p.page!=='灵感');
+            if(!filtered.length) { grid.innerHTML = '<div class="col-span-full py-24 text-center opacity-20 text-xs tracking-widest font-light italic">未探寻到相关艺术作品</div>'; return; }
+            
+            grid.innerHTML = filtered.map((p,idx) => `
+                <div class="masonry-item product-card cursor-pointer group fade-up" style="animation-delay:${idx*0.03}s" onclick="openDetail(${p.id})">
+                    <div class="product-image-container relative mb-4">
+                        <!-- 已移除左上角的 HOT/NEW 标签层，让画面绝对纯净 -->
+                        <img src="${p.images && p.images[0] ? p.images[0] : ''}" 
+                             class="product-image w-full h-auto object-cover" 
+                             style="min-height: 150px;"
+                             loading="lazy"
+                             alt="${p.name}">
+                    </div>
+                    <div class="flex justify-between items-start px-0.5">
+                        <div class="space-y-1">
+                            <h3 class="text-sm md:text-base font-light text-neutral-800 tracking-wide">${p.name}</h3>
+                            <p class="text-[9px] uppercase tracking-[0.15em] text-neutral-400 font-light">${p.category}</p>
+                        </div>
+                        <div class="flex flex-col items-end gap-1">
+                            <p class="text-xs font-light tracking-wide text-neutral-500">&yen;${Number(p.price).toLocaleString()}</p>
+                            <div class="flex gap-1 opacity-20 group-hover:opacity-60 transition-opacity">
+                                <span class="w-1 h-1 bg-neutral-900 rounded-full"></span>
+                                <span class="w-1 h-1 bg-neutral-900 rounded-full"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+            renderAdminProductList();
+        }
+
+        // 深链：数据就绪后自动打开 ?product= 指定的产品
+        function tryOpenDeepLink(){
+            const id = window.__deepLinkId;
+            if(!id) return;
+            const p = products.find(x => String(x.id) === String(id));
+            if(p){ window.openDetail(p.id); }
+        }
+        window.openDetail = function(id) {
+            const p = products.find(x => x.id === id); if(!p) return;
+            currentDetail = p; currentVariantIdx = 0
+            // 深链：更新地址栏为 ?product=ID（不刷新、不留历史）
+            try { history.replaceState(null, '', '?product=' + encodeURIComponent(p.id)); } catch(e) {}; carouselIdx = 0;
+            document.getElementById('homePage').classList.add('hidden');
+            document.getElementById('detailPage').classList.remove('hidden');
+            document.getElementById('detailTopTitle').textContent = `COLLECTION / ${p.category}`;
+            window.scrollTo(0,0); renderDetail();
+        };
+
+        window.closeDetail = function() {
+            document.getElementById('detailPage').classList.add('hidden');
+            document.getElementById('homePage').classList.remove('hidden');
+            currentDetail = null;
+        };
+
+        function getCurrentImages() {
+            if (!currentDetail) return [];
+            if (currentDetail.variants && currentDetail.variants[currentVariantIdx] && currentDetail.variants[currentVariantIdx].images) {
+                return currentDetail.variants[currentVariantIdx].images;
+            }
+            return currentDetail.images || [];
+        }
+
+        function renderDetail() {
+            const p = currentDetail; if(!p) return;
+            document.getElementById('detailName').textContent = p.name;
+            document.getElementById('detailPrice').textContent = '¥' + Number(p.price).toLocaleString();
+            document.getElementById('detailOrigPrice').textContent = '¥' + Math.round(Number(p.price) * 1.45).toLocaleString();
+            document.getElementById('detailDesc').textContent = p.description || '本款单品秉承纯粹的手作底蕴，利落骨骼蕴藉东方哲思，精选特级原生基料，构筑独树一帜的起居美学气场。';
+            
+            const vs = document.getElementById('variantSection');
+            if(p.variants && p.variants.length > 0){
+                vs.classList.remove('hidden');
+                document.getElementById('variantBtns').innerHTML = p.variants.map((v,i) => `
+                    <button class="px-4 py-1.5 border ${i===currentVariantIdx?'border-neutral-900 text-neutral-900 bg-neutral-50':'border-neutral-200 text-neutral-400'} rounded-sm text-xs font-light transition-all" onclick="selectVariant(${i})">${v.name}</button>
+                `).join('');
+            } else { vs.classList.add('hidden'); }
+            
+            renderCarousel();
+            
+            const di = document.getElementById('detailImages');
+            if(p.detailImages && p.detailImages.length) {
+                di.innerHTML = p.detailImages.map(u => `<img src="${u}" class="w-full h-auto object-cover rounded-sm shadow-sm" loading="lazy">`).join('');
+            } else if (getCurrentImages().length > 1) {
+                di.innerHTML = getCurrentImages().map(u => `<img src="${u}" class="w-full h-auto object-cover rounded-sm shadow-sm" loading="lazy">`).join('');
+            } else {
+                di.innerHTML = '<p class="text-center py-12 text-xs text-neutral-300 italic font-light tracking-widest">余下画轴尚未轻展</p>';
+            }
+                        renderPackingSteps();
+            lucide.createIcons();
+        }
+
+        function renderPackingSteps() {
+            const p = currentDetail; if(!p) return;
+            const ps = document.getElementById('packingSteps');
+            if(!ps) return;
+            if(p.packingSteps && p.packingSteps.length) {
+                ps.innerHTML = '<div class="text-center mb-8"><p class="text-[10px] uppercase tracking-[0.3em] text-[var(--accent)] font-medium mb-2">PACKING STEPS</p><h3 class="text-lg font-light tracking-widest text-neutral-400">\u5305\u88c5\u6b65\u9aa4</h3><button onclick="exportPackingWord()" class="mt-4 mx-auto flex items-center gap-2 px-4 py-2 bg-neutral-900 text-white text-[11px] tracking-wider rounded-sm hover:bg-neutral-700 transition-colors"><i data-lucide="file-down" class="w-3.5 h-3.5"></i>\u5bfc\u51fa Word</button></div>'
+                    + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-8">'
+                    + p.packingSteps.map((s,i) => `
+                        <div class="flex flex-col items-center">
+                            <span class="text-[11px] font-medium text-neutral-400 mb-2 self-start">\u6b65\u9aa4 ${i+1}</span>
+                            <div class="w-full bg-white rounded-sm shadow-sm overflow-hidden">
+                                <img src="${s.image}" class="w-full h-auto object-cover cursor-zoom-in" loading="lazy" onclick="openZoom('${s.image}')">
+                            </div>
+                            <div class="w-full mt-3 text-center px-2">
+                                <p class="text-base font-bold text-neutral-800 leading-relaxed">${s.desc ? s.desc : '\u5305\u6750\u63cf\u8ff0\u5f85\u8865\u5145\uff08\u53ef\u5728\u540e\u53f0\u7f16\u8f91\uff09'}</p>
+                            </div>
+                        </div>
+                    `).join('')
+                    + '</div>';
+            } else {
+                ps.innerHTML = '';
+            }
+        }
+
+        window.exportPackingWord = async function() {
+            const p = currentDetail; if(!p || !p.packingSteps || !p.packingSteps.length){ alert('\u6682\u65e0\u5305\u88c5\u6b65\u9aa4\u53ef\u5bfc\u51fa'); return; }
+            const toB64 = (u) => new Promise((res, rej) => {
+                const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => {
+                    try {
+                        const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+                        c.getContext('2d').drawImage(img, 0, 0);
+                        res(c.toDataURL('image/png').split(',')[1]);
+                    } catch(e){ res(''); }
+                };
+                img.onerror = () => res(''); img.src = u + '?t=' + Date.now();
+            });
+            const cells = [];
+            for (let i = 0; i < p.packingSteps.length; i++) {
+                const s = p.packingSteps[i];
+                const b64 = await toB64(s.image);
+                const imgTag = b64 ? '<img src="data:image/png;base64,' + b64 + '" width="300" style="display:block;margin:0 auto 8px;max-width:100%;">' : '<p style="color:red">[\u56fe\u7247\u52a0\u8f7d\u5931\u8d25]</p>';
+                const desc = (s.desc && s.desc.trim()) ? s.desc.replace(/</g,'&lt;').replace(/>/g,'&gt;') : '\u5305\u6750\u63cf\u8ff0\u5f85\u8865\u5145';
+                cells.push('<td style="width:50%;vertical-align:top;padding:10px;border:1px solid #eee;text-align:center;">'
+                    + '<p style="font-size:11px;font-weight:500;color:#a3a3a3;margin:0 0 6px;">\u6b65\u9aa4 ' + (i+1) + '</p>'
+                    + imgTag
+                    + '<p style="font-size:16px;font-weight:bold;color:#262626;margin:6px 0 0;line-height:1.5;">' + desc + '</p>'
+                    + '</td>');
+            }
+            let rows = '';
+            for (let i = 0; i < cells.length; i += 2) {
+                const left = cells[i];
+                const right = (i+1 < cells.length) ? cells[i+1] : '<td style="width:50%;border:1px solid #eee;"></td>';
+                rows += '<tr>' + left + right + '</tr>';
+            }
+            const header = '<xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml>';
+            const html = '<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head>' + header + '<meta charset="utf-8"><title>' + (p.name||'\u5305\u88c5\u6b65\u9aa4') + '</title></head><body>'
+                + '<h1 style="text-align:center;font-size:20px;">' + (p.name||'\u5305\u88c5\u6b65\u9aa4') + ' - \u5305\u88c5\u6b65\u9aa4</h1>'
+                + '<table style="width:100%;border-collapse:collapse;">' + rows + '</table>'
+                + '</body></html>';
+            const blob = new Blob(['\ufeff' + html], { type: 'application/msword' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = '\u5305\u88c5\u6b65\u9aa4_' + (p.name||'SYT') + '.doc';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        };        function renderCarousel() {
+            const imgs = getCurrentImages();
+            const track = document.getElementById('carouselTrack');
+            const dots = document.getElementById('carouselDots');
+            const thumb = document.getElementById('thumbRow');
+            
+            if(!imgs.length) { track.innerHTML = ''; dots.innerHTML = ''; thumb.innerHTML = ''; return; }
+            if(carouselIdx >= imgs.length) carouselIdx = 0;
+            
+            track.innerHTML = imgs.map(u => `<div class="w-full flex-shrink-0 h-full flex items-center justify-center p-6 bg-transparent"><img src="${u}" onclick="openZoom('${u}')" loading="lazy" class="max-w-full max-h-full object-contain cursor-zoom-in"></div>`).join('');
+            track.style.transform = `translateX(-${carouselIdx * 100}%)`;
+            
+            dots.innerHTML = imgs.map((_,i) => `<div class="w-1 h-1 rounded-full ${i===carouselIdx?'bg-neutral-800 scale-125':'bg-neutral-200'} transition-all duration-300"></div>`).join('');
+            thumb.innerHTML = imgs.map((u,i) => `<img src="${u}" class="w-14 h-14 object-contain p-1 border rounded bg-white transition-all ${i===carouselIdx?'border-neutral-900 scale-95 opacity-100':'border-neutral-200 opacity-40 hover:opacity-70'}" onclick="goCarousel(${i})" loading="lazy">`).join('');
+            initCarouselSwipe();
+        }
+
+        window.selectVariant = function(i) { currentVariantIdx = i; carouselIdx = 0; renderDetail(); };
+        window.goCarousel = function(i) { carouselIdx = i; renderCarousel(); };
+        window.nextSlide = function() { const imgs = getCurrentImages(); if(carouselIdx < imgs.length - 1) { carouselIdx++; renderCarousel(); } };
+        window.prevSlide = function() { if(carouselIdx > 0) { carouselIdx--; renderCarousel(); } };
+
+        function initCarouselSwipe() {
+            const wrap = document.getElementById('carouselWrap'); let sx = 0, moving = false;
+            wrap.ontouchstart = e => { sx = e.touches[0].clientX; moving = true; };
+            wrap.ontouchend = e => {
+                if(!moving) return; moving = false;
+                const dx = e.changedTouches[0].clientX-sx;
+                if(dx < -50) nextSlide(); else if(dx > 50) prevSlide();
+            };
+        }
+
+        window.openZoom = function(url) {
+            const modal = document.getElementById('zoomModal');
+            const img = document.getElementById('zoomImg');
+            img.src = url; modal.style.display = 'flex'; document.body.style.overflow = 'hidden';
+            zoomScale = 1; translateX = 0; translateY = 0;
+            img.style.transform = `translate(0px, 0px) scale(1)`;
+            initZoomGestures();
+        };
+
+        window.closeZoom = function() {
+            document.getElementById('zoomModal').style.display = 'none'; document.body.style.overflow = '';
+        };
+
+        function initZoomGestures() {
+            const view = document.getElementById('zoomViewport'); const img = document.getElementById('zoomImg'); let lastTap = 0;
+            view.onclick = function() {
+                const now = new Date().getTime();
+                if(now - lastTap < 300) {
+                    if (zoomScale > 1) { zoomScale = 1; translateX = 0; translateY = 0; } else { zoomScale = 2.5; }
+                    img.style.transition = 'transform 0.3s cubic-bezier(0.15, 0.85, 0.35, 1)';
+                    img.style.transform = `translate(${translateX}px, ${translateY}px) scale(${zoomScale})`;
+                }
+                lastTap = now;
+            };
+            view.ontouchstart = function(e) {
+                if(zoomScale <= 1) return; img.style.transition = 'none';
+                startX = e.touches[0].clientX - translateX; startY = e.touches[0].clientY - translateY; isZoomed = true;
+            };
+            view.ontouchmove = function(e) {
+                if(!isZoomed) return;
+                translateX = e.touches[0].clientX - startX; translateY = e.touches[0].clientY - startY;
+                img.style.transform = `translate(${translateX}px, ${translateY}px) scale(${zoomScale})`;
+            };
+            view.ontouchend = function() { isZoomed = false; };
+        }
+
+        window.toggleAdminModal = function() {
+            const modal = document.getElementById('adminModal'); const sidebar = document.getElementById('adminSidebar');
+            if(modal.classList.contains('hidden')) {
+                modal.classList.remove('hidden'); setTimeout(() => sidebar.classList.remove('translate-x-full'), 10);
+            } else {
+                sidebar.classList.add('translate-x-full'); setTimeout(() => modal.classList.add('hidden'), 400);
+            }
+        };
+
+        window.switchAdminTab = function(tab) {
+            const pBtn = document.getElementById('tab-products'); const wBtn = document.getElementById('tab-widgets');
+            pBtn.className = tab==='products'?'admin-tab active bg-black text-white px-3 py-1.5 rounded text-[10px]':'admin-tab bg-neutral-100 text-neutral-400 px-3 py-1.5 rounded text-[10px]';
+            wBtn.className = tab==='widgets'?'admin-tab active bg-black text-white px-3 py-1.5 rounded text-[10px]':'admin-tab bg-neutral-100 text-neutral-400 px-3 py-1.5 rounded text-[10px]';
+            document.getElementById('adminProductSection').className = tab==='products'?'space-y-8':'hidden';
+            document.getElementById('adminWidgetSection').className = tab==='widgets'?'space-y-6':'hidden';
+            document.getElementById('adminPageSection').className = tab==='pages'?'space-y-6':'hidden';
+            document.getElementById('adminLogSection').className = tab==='logs'?'space-y-4':'hidden';
+            if(tab === 'widgets') renderAdminWidgetList();
+            if(tab === 'logs') loadLogs();
+            if(tab === 'pages'){ renderWidgetPagesList(); var h=document.getElementById('wpPwHint'); if(h) h.textContent='默认密码：' + widgetGatePassword; }
+        };
+
+        window.addCategory = function() {
+            const v = document.getElementById('new_cat_name').value.trim(); if(!v || categories.includes(v)) return;
+            categories.push(v); document.getElementById('new_cat_name').value = ''; saveAll(); renderCategories();
+        };
+
+        window.removeCategory = function(cat) {
+            if(confirm(`确定裁撤并断开 "${cat}" 家具品类链条？`)){
+                categories = categories.filter(c => c !== cat); saveAll(); renderCategories();
+            }
+        };
+
+        window.addImageInput = function() {
+            const container = document.getElementById('imageInputs'); const input = document.createElement('input');
+            input.type = 'text'; input.placeholder = '拓展立体视角超链 URL...';
+            input.className = 'w-full border-b border-neutral-200 py-2 text-[11px] outline-none bg-transparent img-input';
+            container.appendChild(input);
+        };
+
+        window.addProduct = function() {
+            const name = document.getElementById('p_name').value.trim(); const price = document.getElementById('p_price').value;
+            const images = Array.from(document.querySelectorAll('.img-input')).map(i => i.value).filter(v => v);
+            if(!name || price === '' || isNaN(Number(price)) || !images.length) return alert('核心资产数据结构未闭环');
+            if(products.some(p => p.name === name)) return alert('在册库中已收录同名艺术单品');
+            
+            products.unshift({
+                id: Date.now(), name, price: Number(price), category: document.getElementById('p_category').value,
+                page: document.getElementById('p_page').value, images, tags: 'NEW', description: '', variants: [], detailImages: []
+            });
+            document.getElementById('p_name').value = ''; document.getElementById('p_price').value = '';
+            document.getElementById('imageInputs').innerHTML = '<input type="text" placeholder="主图主轴超链 URL" class="w-full border-b border-neutral-200 py-2 text-[11px] outline-none bg-transparent img-input">';
+            saveAll(); renderProducts(); toggleAdminModal();
+        };
+
+        window.deleteProduct = function(id) {
+            if(confirm('确认从数字化图册资产中安全除名本款产品？')) { products = products.filter(p => p.id !== id); saveAll(); renderProducts(); }
+        };
+
+        window.renderPackStepsEditor = function() {
+            var box = document.getElementById('packStepsEditor'); if(!box) return;
+            var steps = window.__editingPackSteps || [];
+            if(!steps.length) { box.className = 'text-[11px] text-neutral-400'; box.innerHTML = '\u6682\u65e0\u5305\u88c5\u6b65\u9aa4\uff08\u524d\u53f0\u8be6\u60c5\u9875\u5c06\u81ea\u52a8\u9690\u85cf\u8be5\u533a\u5757\uff09'; return; }
+            box.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
+            box.innerHTML = steps.map(function(s, i) {
+                var img = s.image || '';
+                return '<div class="ps-row border border-neutral-200 rounded-sm p-3 flex flex-col" data-i="'+i+'">'
+                    + '<div class="flex items-center justify-between mb-2"><span class="text-[10px] font-medium text-neutral-500">\u6b65\u9aa4 '+(i+1)+'</span>'
+                    + '<button type="button" onclick="removePackStep('+i+')" class="text-[10px] text-red-500 hover:underline">\u5220\u9664</button></div>'
+                    + '<div class="w-full h-32 bg-neutral-100 rounded-sm overflow-hidden mb-2"><img src="'+img+'" onerror="packImgError(this)" onload="this.style.opacity=1" style="opacity:0;transition:opacity .3s" class="w-full h-full object-cover"></div>'
+                    + '<input type="text" placeholder="\u56fe\u7247 URL\uff08\u53ef\u7f16\u8f91\u66f4\u6362\uff09" value="'+img+'" class="ps-url-input w-full border-b border-neutral-100 py-1 text-[10px] outline-none bg-neutral-50 mb-2" oninput="packImgLive(this)">'
+                    + '<textarea placeholder="\u5305\u6750\u63cf\u8ff0\uff08\u53ef\u586b\u5199\uff09" class="ps-desc-input w-full border-b border-neutral-200 py-1 text-[11px] outline-none bg-transparent resize-none">'+(s.desc||'')+'</textarea>'
+                    + '</div>';
+            }).join('');
+        };
+        window.packImgError = function(img) {
+            img.style.display = 'none';
+            var d = document.createElement('div');
+            d.className = 'text-[10px] text-neutral-400 flex items-center justify-center h-full';
+            d.textContent = '\u56fe\u7247\u52a0\u8f7d\u5931\u8d25';
+            img.parentNode.appendChild(d);
+        };
+        window.packImgLive = function(input) {
+            var im = input.parentNode.querySelector('img');
+            if(im) { im.src = input.value; im.style.opacity = '0'; im.style.display = ''; }
+        };
+                window.removePackStep = function(i) {
+            if(!window.__editingPackSteps) return;
+            window.__editingPackSteps.splice(i, 1);
+            renderPackStepsEditor();
+        };
+        window.editProduct = function(id) {
+            const p = products.find(x => x.id === id); if(!p) return;
+            document.getElementById('p_name').value = p.name || '';
+            document.getElementById('p_price').value = (p.price == null ? '' : String(p.price));
+            document.getElementById('p_category').value = p.category || '';
+            document.getElementById('p_page').value = p.page || '首页';
+            var imgContainer = document.getElementById('imageInputs');
+            imgContainer.innerHTML = '';
+            var imgs = p.images || [];
+            if(imgs.length === 0) imgs.push('');
+            imgs.forEach(function(url) {
+                var inp = document.createElement('input');
+                inp.type = 'text'; inp.placeholder = '主图主轴超链 URL';
+                inp.className = 'w-full border-b border-neutral-200 py-2 text-[11px] outline-none bg-transparent img-input';
+                inp.value = url; imgContainer.appendChild(inp);
+            });
+            var btn = document.querySelector('[onclick="addProduct()"]');
+            if(btn) { btn.textContent = '更新单品'; btn.onclick = function() { updateProduct(id); }; btn.dataset.editing = 'true'; }
+            window.__editingPackSteps = p.packingSteps || [];
+            renderPackStepsEditor();
+            document.getElementById('adminProductSection').scrollIntoView({behavior:'smooth'});
+        };
+
+        window.updateProduct = function(id) {
+            var name = document.getElementById('p_name').value.trim();
+            var price = document.getElementById('p_price').value;
+            var images = Array.from(document.querySelectorAll('.img-input')).map(function(i) { return i.value; }).filter(function(v) { return v; });
+            if(!name || price === '' || isNaN(Number(price)) || !images.length) return alert('核心资产数据结构未闭环');
+            var idx = products.findIndex(function(p) { return p.id === id; });
+            if(idx === -1) return;
+            products[idx].name = name;
+            products[idx].price = Number(price);
+            products[idx].category = document.getElementById('p_category').value;
+            products[idx].page = document.getElementById('p_page').value;
+            products[idx].images = images;
+            document.getElementById('p_name').value = ''; document.getElementById('p_price').value = '';
+            var psInputs = Array.from(document.querySelectorAll('.ps-desc-input'));
+            var psUrls = Array.from(document.querySelectorAll('.ps-url-input'));
+            products[idx].packingSteps = psUrls.map(function(u, i) { return { image: u.value, desc: (psInputs[i] ? psInputs[i].value : '') }; }).filter(function(s) { return s.image; });
+            document.getElementById('imageInputs').innerHTML = '<input type=\"text\" placeholder=\"主图主轴超链 URL\" class=\"w-full border-b border-neutral-200 py-2 text-[11px] outline-none bg-transparent img-input\">';
+            var btn = document.querySelector('[data-editing=\"true\"]');
+            if(btn) { btn.textContent = '构筑新灵感单品'; btn.onclick = addProduct; delete btn.dataset.editing; }
+            saveAll(); renderProducts(); renderAdminProductList();
+        };
+
+        var adminCurrentPageFilter = 'all';
+        
+        window.filterAdminList = function(page) {
+            adminCurrentPageFilter = page;
+            document.querySelectorAll('.admin-page-tab').forEach(function(btn) {
+                if (btn.dataset.page === page) {
+                    btn.style.background = '#171717';
+                    btn.style.color = '#fff';
+                    btn.style.borderColor = '#171717';
+                } else {
+                    btn.style.background = '';
+                    btn.style.color = '';
+                    btn.style.borderColor = '';
+                }
+            });
+            renderAdminProductList();
+        };
+
+        function renderAdminProductList() {
+            var container = document.getElementById('adminList'); if(!container) return;
+            var filtered = products;
+            if (adminCurrentPageFilter !== 'all') {
+                filtered = products.filter(function(p) { return (p.page || '\u9996\u9875') === adminCurrentPageFilter; });
+            }
+            container.innerHTML = filtered.map(function(p) {
+                var pageTag = p.page === '\u7075\u611F' ? '<span class="ml-1.5 px-1.5 py-0.5 bg-amber-50 text-amber-700 rounded text-[9px] font-medium">\u7075\u611F</span>' : 
+                              p.page === '\u9996\u9875' ? '<span class="ml-1.5 px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded text-[9px] font-medium">\u9996\u9875</span>' : '';
+                return '<div class="flex items-center justify-between p-3 bg-neutral-50 rounded border border-neutral-100 text-xs font-light">' +
+                    '<div class="flex items-center gap-3">' +
+                        '<img src="' + p.images[0] + '" class="w-8 h-8 object-contain rounded bg-white border">' +
+                        '<div>' +
+                            '<p class="font-normal text-neutral-800">' + p.name + pageTag + '</p>' +
+                            '<p class="text-neutral-400 text-[10px]">' + p.category + ' \u00b7 \u00a5' + Number(p.price).toLocaleString() + '</p>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div class="flex items-center gap-1">' +
+                        '<button onclick="editProduct(' + p.id + ')" class="text-neutral-400 hover:text-[var(--accent)] transition-colors p-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
+                        '<button onclick="deleteProduct(' + p.id + ')" class="text-neutral-400 hover:text-red-500 transition-colors p-1"><i data-lucide="trash" class="w-3.5 h-3.5"></i></button>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+            lucide.createIcons();
+        }
+
+        window.previewWidget = function() {
+            const code = document.getElementById('w_code').value; const prev = document.getElementById('widgetPreview');
+            prev.innerHTML = code; prev.classList.remove('hidden');
+        };
+
+        window.addWidget = function() {
+            const name = document.getElementById('w_name').value.trim(); const position = document.getElementById('w_position').value; const code = document.getElementById('w_code').value;
+            if(!name || !code) return alert('基础校验未配齐');
+            widgets.push({ id: Date.now(), name, position, code });
+            document.getElementById('w_name').value = ''; document.getElementById('w_code').value = '';
+            document.getElementById('widgetPreview').classList.add('hidden');
+            saveAll(); renderWidgets(); renderAdminWidgetList();
+        };
+
+        window.deleteWidget = function(id) {
+            if(confirm('确认裁撤本款首页拓展架构模块？')) { widgets = widgets.filter(w => w.id !== id); saveAll(); renderWidgets(); renderAdminWidgetList(); }
+        };
+
+        function renderWidgets() {
+            const container = document.getElementById('widgetContainer'); if(!container) return;
+            container.innerHTML = widgets.map(w => `<div class="mb-8 rounded-sm overflow-hidden">${w.code}</div>`).join('');
+        }
+
+        function renderAdminWidgetList() {
+            const container = document.getElementById('adminWidgetList'); if(!container) return;
+            if(!widgets.length) { container.innerHTML = '<p class="text-center text-xs text-neutral-300 py-4 font-light">空转状态，未挂载组件</p>'; return; }
+            container.innerHTML = widgets.map(w => `
+                <div class="flex items-center justify-between p-3 bg-neutral-50 border border-neutral-100 rounded text-xs font-light">
+                    <div>
+                        <p class="text-neutral-800 font-normal">${w.name}</p>
+                        <p class="text-neutral-400 text-[10px]">HOOK: ${w.position}</p>
+                    </div>
+                    <button onclick="deleteWidget(${w.id})" class="text-neutral-400 hover:text-red-500 transition-colors p-1"><i data-lucide="trash" class="w-3.5 h-3.5"></i></button>
+                </div>
+            `).join(''); lucide.createIcons();
+        }
+
+
+        // --- 独立页面管理 ---
+        window.previewWidgetPage = function() {
+            const code = document.getElementById('wp_code').value.trim();
+            const preview = document.getElementById('wpPreview');
+            if (!code) { preview.classList.add('hidden'); return; }
+            preview.classList.remove('hidden');
+            preview.textContent = code.length > 3000 ? code.substring(0, 3000) + '...' : code;
+        };
+
+                function generateSlug(name) {
+            const s = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/-+/g, '-');
+            return (s && /[a-z0-9]/.test(s)) ? s : ('w' + Date.now());
+        }
+
+                function addGateToWidget(name, code, pw) {
+            var headInj = '<script>try{document.documentElement.style.visibility=\'hidden\';}catch(e){}<\/script><style>' + ".wg-gate{position:fixed;inset:0;z-index:2147483647;visibility:visible;background:#FBFBFA;display:flex;align-items:center;justify-content:center;font-family:Inter,'Noto Serif SC',sans-serif}.wg-card{background:#fff;border:1px solid rgba(0,0,0,.06);border-radius:14px;padding:2rem 2.2rem;width:300px;max-width:86vw;box-shadow:0 20px 60px rgba(0,0,0,.08);text-align:center}.wg-title{font-size:12px;letter-spacing:.25em;text-transform:uppercase;color:#CC9933;margin-bottom:1.2rem}.wg-input{width:100%;padding:.7rem .9rem;border:1px solid #e5e5e0;border-radius:8px;font-size:14px;text-align:center;outline:none;margin-bottom:.9rem}.wg-input:focus{border-color:#CC9933}.wg-btn{width:100%;padding:.7rem;background:#161615;color:#fff;border:none;border-radius:8px;font-size:12px;letter-spacing:.15em;cursor:pointer}.wg-err{color:#d33;font-size:11px;margin-top:.6rem;display:none}" + '<\/style>';
+            var bodyInj = "<div class=\"wg-gate\" id=\"wgGate\"><div class=\"wg-card\"><div class=\"wg-title\">SHANYAO 工具</div><input class=\"wg-input\" id=\"wgPw\" type=\"password\" placeholder=\"访问密码\" autocomplete=\"off\"><button class=\"wg-btn\" onclick=\"window.__wgCheck()\">进入</button><div class=\"wg-err\" id=\"wgErr\">密码错误</div></div></div>" + '<script>' + "(function(){var PW=\"8888\";function ul(){var d=document.documentElement;if(d)d.style.visibility='visible';var g=document.getElementById('wgGate');if(g&&g.parentNode)g.parentNode.removeChild(g);}window.__wgCheck=function(){var i=document.getElementById('wgPw');if(i&&i.value===PW){ul();}else{var e=document.getElementById('wgErr');if(e)e.style.display='block';if(i)i.value='';if(i)i.focus();}};var ip=document.getElementById('wgPw');if(ip){ip.focus();ip.addEventListener('keydown',function(e){if(e.key==='Enter')window.__wgCheck();});}})();" + '<\/script>';
+            if (!/<html/i.test(code)) {
+                return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>' + (name||'SHANYAO 工具') + '<\/title><script src="https://cdn.tailwindcss.com"><\/script>' + headInj + '<\/head><body><a href="../widgets.html" style="position:fixed;top:1rem;left:1rem;padding:.5rem 1rem;background:#161615;color:#fff;border-radius:999px;font-size:12px;text-decoration:none;z-index:99">← 返回小工具<\/a>' + bodyInj + '\n' + code + '\n<\/body><\/html>';
+            }
+            var h = code; var hm = h.match(/<head[^>]*>/i); if (hm) h = h.slice(0, hm.index + hm[0].length) + headInj + h.slice(hm.index + hm[0].length);
+            var bm = h.match(/<body[^>]*>/i); if (bm) h = h.slice(0, bm.index + bm[0].length) + bodyInj + h.slice(bm.index + bm[0].length);
+            return h;
+        }
+
+
+        async function ghGetFile(path) {
+            const headers = { Authorization: 'Bearer ' + githubToken, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+            const res = await fetch('https://api.github.com/repos/' + GITHUB_REPO + '/contents/' + path, { headers, cache: 'no-store' });
+            if (!res.ok) throw new Error('读取失败 ' + path);
+            const j = await res.json();
+            return { sha: j.sha, text: decodeURIComponent(escape(atob(j.content))) };
+        }
+        async function ghPutFile(path, text, msg, sha) {
+            const headers = { Authorization: 'Bearer ' + githubToken, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' };
+            const body = { message: msg, content: btoa(unescape(encodeURIComponent(text))), branch: 'main' };
+            if (sha) body.sha = sha;
+            const res = await fetch('https://api.github.com/repos/' + GITHUB_REPO + '/contents/' + path, { method: 'PUT', headers, body: JSON.stringify(body) });
+            if (!res.ok) throw new Error('写入失败 ' + path);
+            return res.json();
+        }
+        window.changeOneWidgetPassword = async function(id) {
+            const w = widgetPages.find(x => x.id === id); if (!w) return;
+            const inp = document.getElementById('pw_' + id);
+            const np = (inp ? inp.value.trim() : '') || widgetGatePassword;
+            showSaveStatus('saving', '正在更新「' + w.name + '」密码...');
+            try {
+                const escaped = np.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+                const newDecl = 'var PW="' + escaped + '"';
+                const fn = 'widgets/' + w.slug + '.html';
+                const cur = await ghGetFile(fn);
+                if (cur.text.indexOf('var PW=') < 0) throw new Error('页面未含密码声明');
+                const newText = cur.text.replace(/var PW="[^"]*"/, newDecl);
+                await ghPutFile(fn, newText, 'update password for ' + w.name, cur.sha);
+                w.pw = np;
+                await saveAll();
+                showSaveStatus('saved', '「' + w.name + '」密码已更新');
+            } catch (e) {
+                showSaveStatus('error', '更新失败: ' + e.message);
+            }
+        };
+
+window.addWidgetPage = async function() {
+            const name = document.getElementById('wp_name').value.trim();
+            const code = document.getElementById('wp_code').value.trim();
+            if (!name || !code) { alert('请填写页面名称并粘贴代码'); return; }
+            const slug = generateSlug(name);
+            const fileName = 'widgets/' + slug + '.html';
+            const pageUrl = 'https://luohaijun8888-art.github.io/artisan-gallery/' + fileName;
+            showSaveStatus('saving', '正在生成页面并上传...');
+            try {
+                const pwVal = (document.getElementById('wp_pw').value.trim()) || widgetGatePassword;
+                let fullHTML = addGateToWidget(name, code, pwVal);
+                const headers = { 'Accept': 'application/vnd.github+json', 'X-GitHub-API-Version': '2022-11-28', 'Authorization': 'Bearer ' + githubToken, 'Content-Type': 'application/json' };
+                const fileRes = await fetch('https://api.github.com/repos/' + GITHUB_REPO + '/contents/' + fileName, {
+                    method: 'PUT', headers,
+                    body: JSON.stringify({ message: 'add: widget page ' + name, content: btoa(unescape(encodeURIComponent(fullHTML))), branch: 'main' })
+                });
+                if (!fileRes.ok) { const err = await fileRes.json(); throw new Error(err.message || '上传失败'); }
+                widgetPages.push({ id: Date.now(), name, slug, url: pageUrl, createdAt: new Date().toISOString().split('T')[0], pw: pwVal });
+                await saveAll();
+                document.getElementById('wp_name').value = '';
+                document.getElementById('wp_code').value = '';
+                document.getElementById('wpPreview').classList.add('hidden');
+                showSaveStatus('saved', '页面已生成：' + pageUrl);
+            } catch (e) {
+                console.error(e);
+                showSaveStatus('error', '生成失败：' + e.message);
+            }
+        };
+
+        window.deleteWidgetPage = async function(id) {
+            if (!confirm('确定删除该页面条目？（GitHub 上的文件需手动删除）')) return;
+            widgetPages = widgetPages.filter(p => p.id !== id);
+            await saveAll();
+            renderWidgetPagesList();
+        };
+
+        function renderWidgetPagesList() {
+            const container = document.getElementById('adminPageList'); if(!container) return;
+            if(!widgetPages.length) { container.innerHTML = '<p class="text-center text-xs text-neutral-300 py-4 font-light">暂无独立页面</p>'; return; }
+            container.innerHTML = widgetPages.map(w => '<div class="p-3 bg-neutral-50 border border-neutral-100 rounded text-xs font-light space-y-2"><div class="flex items-center justify-between"><div><p class="text-neutral-800 font-normal">' + w.name + '</p><a href="' + w.url + '" target="_blank" class="text-[10px] text-[var(--accent)] break-all">' + w.url + '</a></div><button onclick="deleteWidgetPage(' + w.id + ')" class="text-neutral-400 hover:text-red-500 transition-colors p-1"><i data-lucide="trash" class="w-3.5 h-3.5"></i></button></div><div class="flex items-center gap-2"><input type="text" id="pw_' + w.id + '" value="' + (w.pw || widgetGatePassword) + '" placeholder="密码" class="flex-1 border-b border-neutral-200 py-1 outline-none text-xs bg-transparent"><button onclick="changeOneWidgetPassword(' + w.id + ')" class="bg-black text-white px-3 py-1 text-[10px] tracking-wider rounded-sm">改密</button></div></div>').join('');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        window.exportToExcel = function() {
+            let csv = "\uFEFFid,name,price,category,page,images,tags\n";
+            products.forEach(p => { const imgs = p.images ? p.images.join(';') : ''; csv += `${p.id},"${p.name.replace(/"/g, '""')}",${p.price},"${p.category}","${p.page}","${imgs}","${p.tags||''}"\n`; });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' }); const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob); link.setAttribute("download", `SHANYAO_Asset_${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        };
+
+        window.importFromExcel = function(event) {
+            const file = event.target.files[0]; if(!file) return; const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result; const lines = text.split('\n'); const newProducts = [];
+                for(let i = 1; i < lines.length; i++) {
+                    if(!lines[i].trim()) continue; const parts = lines[i].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+                    if(parts.length >= 6) {
+                        const id = parts[0].trim() || Date.now() + i; const name = parts[1].replace(/^"|"$/g, '').trim(); const price = Number(parts[2]) || 0;
+                        const category = parts[3].replace(/^"|"$/g, '').trim(); const page = parts[4].replace(/^"|"$/g, '').trim();
+                        const images = parts[5].replace(/^"|"$/g, '').trim().split(';'); const tags = parts[6] ? parts[6].replace(/^"|"$/g, '').trim() : 'NEW';
+                        newProducts.push({ id: Number(id), name, price, category, page, images, tags });
+                    }
+                }
+                if(newProducts.length) { if(confirm(`解析成功，安全注入覆盖 ${newProducts.length} 门在册家具资产？`)) { products = newProducts; saveAll(); renderProducts(); } }
+            }; reader.readAsText(file, 'utf-8');
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            // 深链：捕获 URL 中的 ?product=ID
+            window.__deepLinkId = new URLSearchParams(location.search).get('product');
+            fetchProducts(); lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
+
