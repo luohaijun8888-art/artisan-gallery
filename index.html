@@ -1,4 +1,10 @@
 ﻿<!DOCTYPE html>
+<!-- ============================================================
+     SHANYAO 首页 — v2 修复版 (2026-12-21)
+     改动：管理侧栏"页面"列表滚动容器补 min-h-0 + overscroll-contain，
+           修复工具一多就把侧栏撑破、滚轮滚不到底部无法管理的问题。
+     旧版原样备份：index_v1_原版备份.html
+     ============================================================ -->
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -277,7 +283,7 @@
                 </div>
             </div>
             
-            <div class="flex-1 overflow-y-auto p-6 md:p-8 no-scrollbar space-y-8">
+            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-6 md:p-8 no-scrollbar space-y-8">
                 <div id="adminProductSection" class="space-y-8">
                     <section class="space-y-3">
                         <h3 class="text-[10px] uppercase tracking-[0.15em] text-[var(--accent)] font-semibold">分类架构</h3>
