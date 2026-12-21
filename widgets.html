@@ -1,4 +1,10 @@
 <!DOCTYPE html>
+<!-- ============================================================
+     SHANYAO 小工具页 — v2 修复版 (2026-12-21)
+     改动：数据读取改为 同源直读 -> CDN -> GitHub API 三路兜底，
+           不再依赖已过期的 GitHub 令牌，修复小工具列表空白打不开。
+     旧版原样备份：widgets_v1_原版备份.html
+     ============================================================ -->
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -103,6 +109,35 @@
         let widgetPages = [];
 
         async function fetchWidgetPages() {
+            // v2 修复：优先同源直读（不依赖 GitHub 令牌），其次 CDN，最后 API 兜底
+            const SAME_ORIGIN_DATA = location.origin + location.pathname.replace(/widgets[^/]*\.html$/, '') + 'products.json';
+            const DATA_URL_CDN = 'https://cdn.jsdelivr.net/gh/luohaijun8888-art/artisan-gallery@main/products.json';
+
+            // 路线 1：网站同源直读 products.json（最稳，令牌过期也不受影响）
+            try {
+                const res = await fetch(SAME_ORIGIN_DATA + '?t=' + Date.now(), { cache: 'no-store' });
+                if (!res.ok) throw new Error('同源数据拉取失败');
+                const content = await res.json();
+                widgetPages = content.widgetPages || [];
+                renderWidgetPages();
+                return;
+            } catch (e) {
+                console.warn('[小工具] 同源读取失败，尝试 CDN:', e.message);
+            }
+
+            // 路线 2：jsDelivr CDN
+            try {
+                const res = await fetch(DATA_URL_CDN + '?t=' + Date.now(), { cache: 'no-store' });
+                if (!res.ok) throw new Error('CDN 数据拉取失败');
+                const content = await res.json();
+                widgetPages = content.widgetPages || [];
+                renderWidgetPages();
+                return;
+            } catch (e) {
+                console.warn('[小工具] CDN 读取失败，回退 GitHub API:', e.message);
+            }
+
+            // 路线 3：GitHub API（令牌可能过期，仅作最后兜底）
             try {
                 const headers = { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
                 if (githubToken) headers['Authorization'] = 'Bearer ' + githubToken;
@@ -113,7 +148,9 @@
                 widgetPages = content.widgetPages || [];
                 renderWidgetPages();
             } catch (e) {
-                console.error('加载小工具失败:', e);
+                console.error('[小工具] 列表加载失败:', e);
+                const grid = document.getElementById('widgetGrid');
+                if (grid) grid.innerHTML = '<p class="text-xs text-neutral-400 col-span-full text-center py-10">小工具列表加载失败，请稍后重试</p>';
             }
         }
 
