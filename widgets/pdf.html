@@ -1,5 +1,12 @@
 <!DOCTYPE html>
 <!-- ============================================================
+     PDF编辑器 v3 (2026-12-22) — 新增双击放大高清查看
+     改动：双击页面卡片弹出高清大图（现场从原始PDF高分辨率渲染，非小图拉伸），
+           支持滚轮/按钮缩放、拖拽平移、上下翻页、旋转、Esc关闭；
+           v2 的拖拽排序保留；单击选中改为不重建DOM以兼容双击。
+     旧版原样保留：pdf_v1_原版备份.html、pdf_v2_拖拽排序.html
+     ============================================================ -->
+<!-- ============================================================
      PDF编辑器 v2 (2026-12-22) — 新增页面拖拽排序
      改动：页面卡片支持按住拖动调整顺序（PC原生拖拽 + 手机触控），
            导出顺序跟随新顺序；保留旋转/删除/签名/尺寸/全部导出功能。
@@ -9,7 +16,7 @@
     <head><script>try{document.documentElement.style.visibility='hidden';}catch(e){}</script><style>.wg-gate{position:fixed;inset:0;z-index:2147483647;visibility:visible;background:#FBFBFA;display:flex;align-items:center;justify-content:center;font-family:Inter,'Noto Serif SC',sans-serif}.wg-card{background:#fff;border:1px solid rgba(0,0,0,.06);border-radius:14px;padding:2rem 2.2rem;width:300px;max-width:86vw;box-shadow:0 20px 60px rgba(0,0,0,.08);text-align:center}.wg-title{font-size:12px;letter-spacing:.25em;text-transform:uppercase;color:#CC9933;margin-bottom:1.2rem}.wg-input{width:100%;padding:.7rem .9rem;border:1px solid #e5e5e0;border-radius:8px;font-size:14px;text-align:center;outline:none;margin-bottom:.9rem}.wg-input:focus{border-color:#CC9933}.wg-btn{width:100%;padding:.7rem;background:#161615;color:#fff;border:none;border-radius:8px;font-size:12px;letter-spacing:.15em;cursor:pointer}.wg-err{color:#d33;font-size:11px;margin-top:.6rem;display:none}</style>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>PDF 页面排列与签名编辑器 v2</title>
+        <title>PDF 页面排列与签名编辑器 v3</title>
         <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -119,11 +126,34 @@
                 </div>
             </div>
         </div>
+
+        <!-- v3 双击放大预览弹窗 -->
+        <div id="zoomModal" class="fixed inset-0 z-[300] hidden bg-black/90 backdrop-blur-sm">
+            <div class="absolute top-0 left-0 right-0 flex flex-wrap items-center justify-between gap-2 p-3 md:p-4 bg-black/40 text-white">
+                <div class="flex items-center gap-2">
+                    <button id="zoomPrevBtn" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-sm" title="上一页 (←)">◀ 上一页</button>
+                    <span id="zoomPageLabel" class="px-2 text-sm font-semibold">第 1 / 1 页</span>
+                    <button id="zoomNextBtn" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-sm" title="下一页 (→)">下一页 ▶</button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="zoomRotateBtn" class="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/25 transition-all" title="旋转 (R)">⟳</button>
+                    <button id="zoomOutBtn" class="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-lg" title="缩小 (-)">−</button>
+                    <span id="zoomScaleLabel" class="px-1 text-xs w-12 text-center">100%</span>
+                    <button id="zoomInBtn" class="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-lg" title="放大 (+)">+</button>
+                    <button id="zoomCloseBtn" class="ml-2 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 transition-all text-sm" title="关闭 (Esc)">关闭 ✕</button>
+                </div>
+            </div>
+            <div id="zoomStage" class="absolute inset-0 top-14 md:top-16 overflow-auto flex items-center justify-center p-4" style="touch-action:none;">
+                <canvas id="zoomCanvas" class="shadow-2xl"></canvas>
+            </div>
+            <div class="absolute bottom-3 left-0 right-0 text-center text-white/60 text-xs pointer-events-none">滚轮缩放 · 拖拽平移 · ← → 翻页 · R 旋转 · Esc 关闭</div>
+        </div>
+
         <div class="max-w-7xl mx-auto p-4 md:p-8">
             <header class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
                     <h1 class="text-3xl font-bold text-gray-800 tracking-tight">PDF 页面编辑器</h1>
-                    <p class="text-gray-500">支持页面拖拽排序、旋转、修改尺寸缩放、拖拽签名与多种导出模式</p>
+                    <p class="text-gray-500">支持双击放大高清查看、页面拖拽排序、旋转、拖拽签名与多种导出模式</p>
                 </div>
                 <div class="flex items-center space-x-3 bg-white p-2 rounded-xl shadow-sm border border-gray-200">
                     <label class="text-xs font-bold text-gray-400 uppercase tracking-widest ml-2">文件名</label>
@@ -156,7 +186,7 @@
             <div id="emptyState" class="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border-2 border-dashed border-gray-200">
                 <p class="text-gray-400 font-medium text-center">
                     拖入 PDF 文件或点击按钮开始<br>
-                    <span class="text-xs">支持多文件合并、拖拽排序页面、旋转、修改尺寸与签名</span>
+                    <span class="text-xs">支持多文件合并、双击放大查看、拖拽排序、旋转与签名</span>
                 </p>
             </div>
             <div id="loadingOverlay" class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm hidden items-center justify-center z-[200]">
@@ -220,7 +250,18 @@
                 signThumbnails: document.getElementById('signThumbnails'),
                 fileDropOverlay: document.getElementById('fileDropOverlay'),
                 activePageIndicator: document.getElementById('activePageIndicator'),
-                statusMessage: document.getElementById('statusMessage')
+                statusMessage: document.getElementById('statusMessage'),
+                zoomModal: document.getElementById('zoomModal'),
+                zoomCanvas: document.getElementById('zoomCanvas'),
+                zoomStage: document.getElementById('zoomStage'),
+                zoomPageLabel: document.getElementById('zoomPageLabel'),
+                zoomScaleLabel: document.getElementById('zoomScaleLabel'),
+                zoomPrevBtn: document.getElementById('zoomPrevBtn'),
+                zoomNextBtn: document.getElementById('zoomNextBtn'),
+                zoomInBtn: document.getElementById('zoomInBtn'),
+                zoomOutBtn: document.getElementById('zoomOutBtn'),
+                zoomRotateBtn: document.getElementById('zoomRotateBtn'),
+                zoomCloseBtn: document.getElementById('zoomCloseBtn')
             };
 
             el.filenameInput.value = `PDF_Export_${new Date().toISOString().slice(0, 10)}`;
@@ -459,10 +500,22 @@
                     card.onclick = () => {
                         if (activePageIndex !== index) {
                             activePageIndex = index;
-                            renderGrid();
+                            // v3: 只切换样式不重建DOM, 保证双击事件能触发
+                            document.querySelectorAll('#pagesGrid .page-card').forEach((c, i) => {
+                                c.classList.toggle('border-blue-500', i === index);
+                                c.classList.toggle('ring-2', i === index);
+                                c.classList.toggle('ring-blue-50', i === index);
+                                c.classList.toggle('border-gray-100', i !== index);
+                            });
+                            el.activePageIndicator.innerText = index + 1;
                         }
                     }
                     ;
+                    // v3: 双击放大查看高清大图
+                    card.ondblclick = (e) => {
+                        e.stopPropagation();
+                        openZoom(index);
+                    };
 
                     // 快捷操作栏（旋转、删除）
                     const actions = document.createElement('div');
@@ -762,6 +815,108 @@
             function hideLoading() {
                 el.loadingOverlay.classList.replace('flex', 'hidden');
             }
-        </script>
+        
+            // ============ v3 双击放大预览 ============
+            let zoomIndex = 0;         // 当前查看的页索引
+            let zoomScale = 1;         // 用户缩放倍率
+            let zoomRot = 0;           // 旋转角度
+            let zoomBaseScale = 1;     // 适配屏幕的基准倍率
+            let zoomPanX = 0, zoomPanY = 0; // 平移偏移
+
+            function openZoom(index) {
+                if (!pdfPages.length) return;
+                zoomIndex = Math.max(0, Math.min(pdfPages.length - 1, index));
+                zoomScale = 1; zoomRot = 0; zoomPanX = 0; zoomPanY = 0;
+                el.zoomModal.classList.replace('hidden', 'flex');
+                renderZoomPage();
+            }
+            function closeZoom() {
+                el.zoomModal.classList.replace('flex', 'hidden');
+            }
+            async function renderZoomPage() {
+                const page = pdfPages[zoomIndex];
+                if (!page) return;
+                showLoading('正在高清渲染页面...');
+                try {
+                    const pdf = await pdfjsLib.getDocument({ data: page.fileBytes.slice(0) }).promise;
+                    const pdfPage = await pdf.getPage(page.pageIndex + 1);
+                    // 基准倍率：让页面高度适配可视区，再乘用户缩放
+                    const baseVp = pdfPage.getViewport({ scale: 1 });
+                    const stageH = el.zoomStage.clientHeight - 40 || 700;
+                    const stageW = el.zoomStage.clientWidth - 40 || 1000;
+                    const rad = zoomRot * Math.PI / 180;
+                    const rotW = Math.abs(baseVp.width * Math.cos(rad)) + Math.abs(baseVp.height * Math.sin(rad));
+                    const rotH = Math.abs(baseVp.width * Math.sin(rad)) + Math.abs(baseVp.height * Math.cos(rad));
+                    zoomBaseScale = Math.min(stageH / rotH, stageW / rotW, 2) * 0.92;
+                    const vp = pdfPage.getViewport({ scale: zoomBaseScale * zoomScale, rotation: zoomRot });
+                    const canvas = el.zoomCanvas;
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = vp.width; canvas.height = vp.height;
+                    await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+                    // 应用平移
+                    canvas.style.transform = `translate(${zoomPanX}px, ${zoomPanY}px)`;
+                    el.zoomPageLabel.innerText = `第 ${zoomIndex + 1} / ${pdfPages.length} 页`;
+                    el.zoomScaleLabel.innerText = Math.round(zoomScale * 100) + '%';
+                } catch (err) {
+                    console.error(err);
+                    showMessage('高清渲染失败: ' + err.message, true);
+                } finally {
+                    hideLoading();
+                }
+            }
+            function zoomStep(delta) {
+                zoomScale = Math.max(0.5, Math.min(5, zoomScale + delta));
+                renderZoomPage();
+            }
+            function zoomGo(step) {
+                const next = zoomIndex + step;
+                if (next < 0 || next >= pdfPages.length) return;
+                zoomIndex = next; zoomPanX = 0; zoomPanY = 0;
+                renderZoomPage();
+            }
+
+            // 弹窗按钮事件
+            el.zoomCloseBtn.onclick = closeZoom;
+            el.zoomPrevBtn.onclick = () => zoomGo(-1);
+            el.zoomNextBtn.onclick = () => zoomGo(1);
+            el.zoomInBtn.onclick = () => zoomStep(0.25);
+            el.zoomOutBtn.onclick = () => zoomStep(-0.25);
+            el.zoomRotateBtn.onclick = () => { zoomRot = (zoomRot + 90) % 360; zoomPanX = 0; zoomPanY = 0; renderZoomPage(); };
+            el.zoomModal.addEventListener('click', (e) => { if (e.target === el.zoomModal) closeZoom(); });
+
+            // 滚轮缩放
+            el.zoomStage.addEventListener('wheel', (e) => {
+                if (el.zoomModal.classList.contains('hidden')) return;
+                e.preventDefault();
+                zoomStep(e.deltaY < 0 ? 0.15 : -0.15);
+            }, { passive: false });
+
+            // 弹窗内拖拽平移（不干扰页面卡片排序）
+            let zPanning = false, zLastX = 0, zLastY = 0;
+            el.zoomStage.addEventListener('mousedown', (e) => {
+                if (e.target !== el.zoomCanvas) return;
+                zPanning = true; zLastX = e.clientX; zLastY = e.clientY;
+                el.zoomCanvas.style.cursor = 'grabbing';
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (!zPanning) return;
+                zoomPanX += e.clientX - zLastX; zoomPanY += e.clientY - zLastY;
+                zLastX = e.clientX; zLastY = e.clientY;
+                el.zoomCanvas.style.transform = `translate(${zoomPanX}px, ${zoomPanY}px)`;
+            });
+            window.addEventListener('mouseup', () => { if (zPanning) { zPanning = false; el.zoomCanvas.style.cursor = 'grab'; } });
+            el.zoomCanvas.style.cursor = 'grab';
+
+            // 键盘快捷键
+            window.addEventListener('keydown', (e) => {
+                if (el.zoomModal.classList.contains('hidden')) return;
+                if (e.key === 'Escape') closeZoom();
+                else if (e.key === 'ArrowLeft') zoomGo(-1);
+                else if (e.key === 'ArrowRight') zoomGo(1);
+                else if (e.key === 'r' || e.key === 'R') { zoomRot = (zoomRot + 90) % 360; zoomPanX = 0; zoomPanY = 0; renderZoomPage(); }
+                else if (e.key === '+' || e.key === '=') zoomStep(0.25);
+                else if (e.key === '-') zoomStep(-0.25);
+            });
+            </script>
     </body>
 </html>
