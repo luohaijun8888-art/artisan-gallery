@@ -1,5 +1,12 @@
 <!DOCTYPE html>
 <!-- ============================================================
+     PDF编辑器 v4 (2026-12-22) — 新增前移/后移按钮调顺序
+     改动：底部工具栏加「◀前移 / 后移▶」按钮，选中页面后点击即可
+           与相邻页交换位置，替代不好用的拖拽排序；第一页/最后一页
+           对应按钮自动置灰。v3 双击放大、拖拽排序、旋转/签名/导出保留。
+     旧版原样保留：pdf_v1_原版备份.html、pdf_v2_拖拽排序.html、pdf_v3_双击放大.html
+     ============================================================ -->
+<!-- ============================================================
      PDF编辑器 v3 (2026-12-22) — 新增双击放大高清查看
      改动：双击页面卡片弹出高清大图（现场从原始PDF高分辨率渲染，非小图拉伸），
            支持滚轮/按钮缩放、拖拽平移、上下翻页、旋转、Esc关闭；
@@ -16,7 +23,7 @@
     <head><script>try{document.documentElement.style.visibility='hidden';}catch(e){}</script><style>.wg-gate{position:fixed;inset:0;z-index:2147483647;visibility:visible;background:#FBFBFA;display:flex;align-items:center;justify-content:center;font-family:Inter,'Noto Serif SC',sans-serif}.wg-card{background:#fff;border:1px solid rgba(0,0,0,.06);border-radius:14px;padding:2rem 2.2rem;width:300px;max-width:86vw;box-shadow:0 20px 60px rgba(0,0,0,.08);text-align:center}.wg-title{font-size:12px;letter-spacing:.25em;text-transform:uppercase;color:#CC9933;margin-bottom:1.2rem}.wg-input{width:100%;padding:.7rem .9rem;border:1px solid #e5e5e0;border-radius:8px;font-size:14px;text-align:center;outline:none;margin-bottom:.9rem}.wg-input:focus{border-color:#CC9933}.wg-btn{width:100%;padding:.7rem;background:#161615;color:#fff;border:none;border-radius:8px;font-size:12px;letter-spacing:.15em;cursor:pointer}.wg-err{color:#d33;font-size:11px;margin-top:.6rem;display:none}</style>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>PDF 页面排列与签名编辑器 v3</title>
+        <title>PDF 页面排列与签名编辑器 v4</title>
         <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -153,7 +160,7 @@
             <header class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
                     <h1 class="text-3xl font-bold text-gray-800 tracking-tight">PDF 页面编辑器</h1>
-                    <p class="text-gray-500">支持双击放大高清查看、页面拖拽排序、旋转、拖拽签名与多种导出模式</p>
+                    <p class="text-gray-500">支持双击放大、前移后移调顺序、旋转、拖拽签名与多种导出模式</p>
                 </div>
                 <div class="flex items-center space-x-3 bg-white p-2 rounded-xl shadow-sm border border-gray-200">
                     <label class="text-xs font-bold text-gray-400 uppercase tracking-widest ml-2">文件名</label>
@@ -183,10 +190,18 @@
                 <div id="signThumbnails" class="flex flex-wrap gap-4"></div>
             </div>
             <div id="pagesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 min-h-[200px]"></div>
+            <!-- v4 页面顺序调整工具栏 -->
+            <div id="reorderBar" class="hidden mt-6 flex-wrap items-center justify-center gap-3 p-4 rounded-2xl bg-white shadow-sm border border-gray-100">
+                <span class="text-sm font-semibold text-gray-600">页面顺序</span>
+                <button id="movePrevBtn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-all active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed" title="把选中页往前移一位">◀ 前移</button>
+                <span id="reorderCurrentLabel" class="px-3 py-1 rounded-lg bg-gray-100 text-gray-700 text-sm font-bold min-w-[90px] text-center">第 1 页</span>
+                <button id="moveNextBtn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-all active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed" title="把选中页往后移一位">后移 ▶</button>
+                <span class="text-xs text-gray-400 ml-2">先点选页面，再点前移/后移</span>
+            </div>
             <div id="emptyState" class="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border-2 border-dashed border-gray-200">
                 <p class="text-gray-400 font-medium text-center">
                     拖入 PDF 文件或点击按钮开始<br>
-                    <span class="text-xs">支持多文件合并、双击放大查看、拖拽排序、旋转与签名</span>
+                    <span class="text-xs">支持多文件合并、双击放大、前移后移调顺序与签名</span>
                 </p>
             </div>
             <div id="loadingOverlay" class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm hidden items-center justify-center z-[200]">
@@ -261,7 +276,11 @@
                 zoomInBtn: document.getElementById('zoomInBtn'),
                 zoomOutBtn: document.getElementById('zoomOutBtn'),
                 zoomRotateBtn: document.getElementById('zoomRotateBtn'),
-                zoomCloseBtn: document.getElementById('zoomCloseBtn')
+                zoomCloseBtn: document.getElementById('zoomCloseBtn'),
+                reorderBar: document.getElementById('reorderBar'),
+                movePrevBtn: document.getElementById('movePrevBtn'),
+                moveNextBtn: document.getElementById('moveNextBtn'),
+                reorderCurrentLabel: document.getElementById('reorderCurrentLabel')
             };
 
             el.filenameInput.value = `PDF_Export_${new Date().toISOString().slice(0, 10)}`;
@@ -446,6 +465,11 @@
                 el.emptyState.classList.toggle('hidden', hasPages);
                 el.downloadBtn.disabled = el.downloadCurrentBtn.disabled = el.downloadAllSeparateBtn.disabled = el.clearBtn.disabled = !hasPages;
                 el.activePageIndicator.innerText = activePageIndex + 1;
+                // v4: 更新底部顺序工具栏
+                el.reorderBar.classList.toggle('hidden', !hasPages);
+                el.reorderCurrentLabel.innerText = `第 ${activePageIndex + 1} 页`;
+                el.movePrevBtn.disabled = !hasPages || activePageIndex <= 0;
+                el.moveNextBtn.disabled = !hasPages || activePageIndex >= pdfPages.length - 1;
 
                 pdfPages.forEach( (page, index) => {
                     const active = index === activePageIndex;
@@ -917,6 +941,21 @@
                 else if (e.key === '+' || e.key === '=') zoomStep(0.25);
                 else if (e.key === '-') zoomStep(-0.25);
             });
+            
+            // ============ v4 页面前移/后移 ============
+            function movePage(dir) {
+                // dir: -1 前移, +1 后移
+                const from = activePageIndex;
+                const to = from + dir;
+                if (from < 0 || to < 0 || to >= pdfPages.length) return;
+                const item = pdfPages.splice(from, 1)[0];
+                pdfPages.splice(to, 0, item);
+                activePageIndex = to;
+                renderGrid();
+                showMessage(dir < 0 ? '页面已前移一位' : '页面已后移一位');
+            }
+            el.movePrevBtn.onclick = () => movePage(-1);
+            el.moveNextBtn.onclick = () => movePage(1);
             </script>
     </body>
 </html>
