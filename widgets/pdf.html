@@ -40,7 +40,8 @@
     <head><script>try{document.documentElement.style.visibility='hidden';}catch(e){}</script><style>.wg-gate{position:fixed;inset:0;z-index:2147483647;visibility:visible;background:#FBFBFA;display:flex;align-items:center;justify-content:center;font-family:Inter,'Noto Serif SC',sans-serif}.wg-card{background:#fff;border:1px solid rgba(0,0,0,.06);border-radius:14px;padding:2rem 2.2rem;width:300px;max-width:86vw;box-shadow:0 20px 60px rgba(0,0,0,.08);text-align:center}.wg-title{font-size:12px;letter-spacing:.25em;text-transform:uppercase;color:#CC9933;margin-bottom:1.2rem}.wg-input{width:100%;padding:.7rem .9rem;border:1px solid #e5e5e0;border-radius:8px;font-size:14px;text-align:center;outline:none;margin-bottom:.9rem}.wg-input:focus{border-color:#CC9933}.wg-btn{width:100%;padding:.7rem;background:#161615;color:#fff;border:none;border-radius:8px;font-size:12px;letter-spacing:.15em;cursor:pointer}.wg-err{color:#d33;font-size:11px;margin-top:.6rem;display:none}</style>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>PDF 页面排列与签名编辑器 v5</title>
+        <title>PDF 页面排列与签名编辑器 v7</title>
+        <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.js"></script>
         <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -179,9 +180,10 @@
                     <div id="selBox" class="hidden absolute border-2 border-emerald-400 bg-emerald-400/20 pointer-events-none"></div>
                 </div>
             </div>
-            <div id="editHint" class="hidden absolute bottom-8 left-0 right-0 text-center text-emerald-300 text-xs pointer-events-none">编辑模式：在页面上拖拽框选要改的文字区域，松开后输入新文字</div>
+            <div id="editHint" class="hidden absolute bottom-8 left-0 right-0 text-center text-emerald-300 text-xs pointer-events-none">框选文字→带出原文改真文字；框选图片→覆盖写入</div>
             <div id="editPanel" class="hidden absolute z-10 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-2xl shadow-2xl p-5 w-[420px] max-w-[90vw]">
-                <div class="text-sm font-bold text-gray-700 mb-2">输入新文字（盖住框选区域）</div>
+                <div class="text-sm font-bold text-gray-700 mb-1" id="editModeTitle">输入新文字</div>
+                <div class="text-xs text-gray-500 mb-2" id="editSourceHint">已读出原文，改好后写入真文字</div>
                 <textarea id="editTextInput" class="w-full border border-gray-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500" rows="3" placeholder="输入要写上去的文字…"></textarea>
                 <div class="flex items-center gap-2 mt-2 text-xs text-gray-500">
                     <span>字号</span>
@@ -199,7 +201,7 @@
         <div class="max-w-7xl mx-auto p-4 md:p-8">
             <header class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <h1 class="text-3xl font-bold text-gray-800 tracking-tight flex items-center gap-3 flex-wrap">PDF 页面编辑器 <span class="inline-block align-middle text-base font-bold text-white bg-blue-600 px-3 py-1 rounded-full shadow-sm tracking-wide" id="versionBadge">V6</span></h1>
+                    <h1 class="text-3xl font-bold text-gray-800 tracking-tight flex items-center gap-3 flex-wrap">PDF 页面编辑器 <span class="inline-block align-middle text-base font-bold text-white bg-blue-600 px-3 py-1 rounded-full shadow-sm tracking-wide" id="versionBadge">V7</span></h1>
                     <p class="text-gray-500">双击放大后可框选改字、前移后移调顺序、旋转、拖拽签名与多种导出模式</p>
                 </div>
                 <div class="flex items-center space-x-3 bg-white p-2 rounded-xl shadow-sm border border-gray-200">
@@ -254,6 +256,20 @@
         <script>
             pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
             const {PDFDocument, degrees, rgb} = PDFLib;
+            // === v7 常量：CMap/字体数据(修复日文文字丢失) + 真文字日文字体 ===
+            const PDF_CMAP_URL = 'https://unpkg.com/pdfjs-dist@3.11.174/cmaps/';
+            const PDF_FONT_URL = 'https://unpkg.com/pdfjs-dist@3.11.174/standard_fonts/';
+            const JP_FONT_URL = 'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf';
+            let jpFontBytesPromise = null;
+            function getJpFontBytes() {
+                if (!jpFontBytesPromise) {
+                    jpFontBytesPromise = fetch(JP_FONT_URL).then(r => {
+                        if (!r.ok) throw new Error('字体下载失败 ' + r.status);
+                        return r.arrayBuffer();
+                    });
+                }
+                return jpFontBytesPromise;
+            }
 
             let pdfPages = [];
             let signatures = [];
@@ -330,6 +346,8 @@
                 editClearBtn: document.getElementById('editClearBtn'),
                 editConfirmBtn: document.getElementById('editConfirmBtn'),
                 editCancelBtn: document.getElementById('editCancelBtn'),
+                editModeTitle: document.getElementById('editModeTitle'),
+                editSourceHint: document.getElementById('editSourceHint'),
                 reorderBar: document.getElementById('reorderBar'),
                 movePrevBtn: document.getElementById('movePrevBtn'),
                 moveNextBtn: document.getElementById('moveNextBtn'),
@@ -479,7 +497,8 @@
                         const parsingCopy = originalBuffer.slice(0);
 
                         const pdf = await pdfjsLib.getDocument({
-                            data: parsingCopy
+                            data: parsingCopy,
+                            cMapUrl: PDF_CMAP_URL, cMapPacked: true, standardFontDataUrl: PDF_FONT_URL
                         }).promise;
                         for (let i = 1; i <= pdf.numPages; i++) {
                             const page = await pdf.getPage(i);
@@ -755,17 +774,37 @@
                     // v6: 在原始页坐标系写回文字编辑（与 pdf.js 坐标一致，自动随缩放/旋转对齐）
                     if (p.edits && p.edits.length) {
                         const srcPage = srcDoc.getPage(p.pageIndex);
+                        let jpFont = null;
+                        const needText = p.edits.some(ed => ed.mode === 'text');
+                        if (needText) {
+                            try {
+                                srcDoc.registerFontkit(fontkit);
+                                jpFont = await srcDoc.embedFont(await getJpFontBytes());
+                            } catch (e) { console.error('字体加载失败，降级为图片覆盖', e); }
+                        }
                         for (const edit of p.edits) {
                             try {
                                 srcPage.drawRectangle({
                                     x: edit.x, y: edit.y, width: edit.w, height: edit.h,
                                     color: rgb(1, 1, 1)
                                 });
-                                const bin = atob(edit.png.split(',')[1]);
-                                const pngBytes = new Uint8Array(bin.length);
-                                for (let bi = 0; bi < bin.length; bi++) pngBytes[bi] = bin.charCodeAt(bi);
-                                const img = await srcDoc.embedPng(pngBytes);
-                                srcPage.drawImage(img, { x: edit.x, y: edit.y, width: edit.w, height: edit.h });
+                                if (edit.mode === 'text' && jpFont) {
+                                    let size = edit.writeSize || edit.detectedSize || 12;
+                                    const maxW = Math.max(8, edit.w - 2);
+                                    const tW = jpFont.widthOfTextAtSize(edit.text, size);
+                                    if (tW > maxW && tW > 0) size = size * maxW / tW;
+                                    srcPage.drawText(edit.text, {
+                                        x: edit.baseX != null ? edit.baseX : edit.x,
+                                        y: edit.baseY != null ? edit.baseY : (edit.y + edit.h - size),
+                                        size: size, font: jpFont, color: rgb(0, 0, 0)
+                                    });
+                                } else {
+                                    const bin = atob(edit.png.split(',')[1]);
+                                    const pngBytes = new Uint8Array(bin.length);
+                                    for (let bi = 0; bi < bin.length; bi++) pngBytes[bi] = bin.charCodeAt(bi);
+                                    const img = await srcDoc.embedPng(pngBytes);
+                                    srcPage.drawImage(img, { x: edit.x, y: edit.y, width: edit.w, height: edit.h });
+                                }
                             } catch (e) { console.error('写回编辑失败', e); }
                         }
                     }
@@ -935,8 +974,18 @@
                 if (!page) return;
                 showLoading('正在高清渲染页面...');
                 try {
-                    const pdf = await pdfjsLib.getDocument({ data: page.fileBytes.slice(0) }).promise;
+                    const pdf = await pdfjsLib.getDocument({ data: page.fileBytes.slice(0), cMapUrl: PDF_CMAP_URL, cMapPacked: true, standardFontDataUrl: PDF_FONT_URL }).promise;
                     const pdfPage = await pdf.getPage(page.pageIndex + 1);
+                    // v7: 提取文字层(带CMap)，供框选识别原文；只提取一次
+                    if (!page.textItems) {
+                        try {
+                            const tc = await pdfPage.getTextContent();
+                            page.textItems = (tc.items || []).filter(it => it.str && it.str.trim()).map(it => ({
+                                str: it.str, x: it.transform[4], y: it.transform[5],
+                                size: Math.hypot(it.transform[2], it.transform[3]) || 12
+                            }));
+                        } catch (e) { page.textItems = []; }
+                    }
                     // 基准倍率：让页面高度适配可视区，再乘用户缩放
                     const baseVp = pdfPage.getViewport({ scale: 1 });
                     const stageH = el.zoomStage.clientHeight - 40 || 700;
@@ -1040,6 +1089,7 @@
                 el.editClearBtn.classList.toggle('hidden', !on);
                 el.editHint.classList.toggle('hidden', !on);
                 el.zoomCanvas.style.cursor = on ? 'crosshair' : 'grab';
+                if (on) getJpFontBytes().catch(()=>{}); // v7: 打开编辑时后台预载日文字体
                 if (!on) { el.selBox.classList.add('hidden'); el.editPanel.classList.add('hidden'); }
             }
 
@@ -1121,7 +1171,27 @@
                     x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
                     w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y)
                 };
-                el.editTextInput.value = '';
+                // v7: 识别框内文字层原文
+                const page7 = pdfPages[zoomIndex];
+                const items7 = (page7 && page7.textItems) || [];
+                const inside = items7.filter(it =>
+                    it.x >= pendingEdit.x - 1 && it.x <= pendingEdit.x + pendingEdit.w + 1 &&
+                    it.y >= pendingEdit.y - it.size * 0.3 && it.y <= pendingEdit.y + pendingEdit.h + it.size * 0.3
+                ).sort((m, n) => Math.abs(n.y - m.y) > 3 ? n.y - m.y : m.x - n.x);
+                if (inside.length) {
+                    pendingEdit.mode = 'text';
+                    pendingEdit.detectedSize = inside[0].size;
+                    pendingEdit.baseX = Math.min.apply(null, inside.map(it => it.x));
+                    pendingEdit.baseY = Math.max.apply(null, inside.map(it => it.y));
+                    el.editTextInput.value = inside.map(it => it.str).join('');
+                    el.editModeTitle.textContent = '识别到原文 · 改成真文字';
+                    el.editSourceHint.textContent = '共 ' + inside.length + ' 段文字，字号约 ' + Math.round(pendingEdit.detectedSize) + 'pt';
+                } else {
+                    pendingEdit.mode = 'image';
+                    el.editTextInput.value = '';
+                    el.editModeTitle.textContent = '图片区域 · 覆盖写入';
+                    el.editSourceHint.textContent = '此区域没有文字层，将用图片盖住旧内容';
+                }
                 el.editFontSize.value = '0.85';
                 el.editFontSizeLabel.innerText = '85%';
                 el.editPanel.classList.remove('hidden');
@@ -1153,6 +1223,13 @@
                 cx2.textBaseline = 'middle';
                 cx2.fillText(text, 3, ph / 2);
                 const edit = Object.assign({}, pendingEdit, { text: text, png: c.toDataURL('image/png'), fontSizeRatio: ratio });
+                // v7: 真文字模式保留原文坐标与字号，导出时写回真文字
+                if (pendingEdit.mode === 'text') {
+                    edit.mode = 'text';
+                    edit.writeSize = pendingEdit.detectedSize * ratio;
+                } else {
+                    edit.mode = 'image';
+                }
                 const page = pdfPages[zoomIndex];
                 page.edits.push(edit);
                 cacheEditImage(edit);
@@ -1193,7 +1270,7 @@
             el.moveNextBtn.onclick = () => movePage(1);
             
             // ============ v5 版本号显示（单一常量，改这里即可全站同步）============
-            const APP_VERSION = 'V6';
+            const APP_VERSION = 'V7';
             (function () {
                 const badge = document.getElementById('versionBadge');
                 if (badge) badge.textContent = APP_VERSION;
