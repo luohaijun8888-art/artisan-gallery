@@ -1,5 +1,15 @@
 <!DOCTYPE html>
 <!-- ============================================================
+     PDF编辑器 v6 (2026-12-22) — 框选盖字编辑（放大视图内改文字）
+     改动：双击放大后打开「编辑文字」开关，在页面上拖拽框选区域，
+           输入新文字，用白底盖住旧字+浏览器字体渲染新字贴回；
+           逐处预览/撤销/清空，编辑只属于当前页，导出时一并写入。
+           不依赖外部字库，中文日文均可，全页通用（含纯图片正文页）。
+     旧版原样保留：pdf_v1_原版备份.html、pdf_v2_拖拽排序.html、
+                   pdf_v3_双击放大.html、pdf_v4_前后移按钮.html、
+                   pdf_v5_版本号显示.html
+     ============================================================ -->
+<!-- ============================================================
      PDF编辑器 v5 (2026-12-22) — 左上角显示版本号
      改动：标题「PDF 页面编辑器」后加醒目版本徽章(V5)，浏览器标签同步；
            版本号用单一常量 APP_VERSION 控制，以后升版只需改一处。
@@ -150,6 +160,11 @@
                     <button id="zoomNextBtn" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-sm" title="下一页 (→)">下一页 ▶</button>
                 </div>
                 <div class="flex items-center gap-2">
+                    <button id="editToggleBtn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 transition-all text-sm font-semibold" title="开启/关闭文字编辑">✎ 编辑文字</button>
+                    <button id="editUndoBtn" class="px-2 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-sm hidden" title="撤销本页上一处编辑">↶ 撤销</button>
+                    <button id="editClearBtn" class="px-2 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-xs hidden" title="清除本页全部编辑">清空本页</button>
+                </div>
+                <div class="flex items-center gap-2">
                     <button id="zoomRotateBtn" class="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/25 transition-all" title="旋转 (R)">⟳</button>
                     <button id="zoomOutBtn" class="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-lg" title="缩小 (-)">−</button>
                     <span id="zoomScaleLabel" class="px-1 text-xs w-12 text-center">100%</span>
@@ -158,7 +173,25 @@
                 </div>
             </div>
             <div id="zoomStage" class="absolute inset-0 top-14 md:top-16 overflow-auto flex items-center justify-center p-4" style="touch-action:none;">
-                <canvas id="zoomCanvas" class="shadow-2xl"></canvas>
+                <div id="zoomCanvasWrap" class="relative shadow-2xl">
+                    <canvas id="zoomCanvas" class="block"></canvas>
+                    <canvas id="zoomOverlay" class="absolute top-0 left-0 pointer-events-none"></canvas>
+                    <div id="selBox" class="hidden absolute border-2 border-emerald-400 bg-emerald-400/20 pointer-events-none"></div>
+                </div>
+            </div>
+            <div id="editHint" class="hidden absolute bottom-8 left-0 right-0 text-center text-emerald-300 text-xs pointer-events-none">编辑模式：在页面上拖拽框选要改的文字区域，松开后输入新文字</div>
+            <div id="editPanel" class="hidden absolute z-10 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-2xl shadow-2xl p-5 w-[420px] max-w-[90vw]">
+                <div class="text-sm font-bold text-gray-700 mb-2">输入新文字（盖住框选区域）</div>
+                <textarea id="editTextInput" class="w-full border border-gray-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500" rows="3" placeholder="输入要写上去的文字…"></textarea>
+                <div class="flex items-center gap-2 mt-2 text-xs text-gray-500">
+                    <span>字号</span>
+                    <input type="range" id="editFontSize" min="0.5" max="1.2" step="0.05" value="0.85" class="flex-1">
+                    <span id="editFontSizeLabel">85%</span>
+                </div>
+                <div class="flex items-center gap-2 mt-4 justify-end">
+                    <button id="editCancelBtn" class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-sm">取消</button>
+                    <button id="editConfirmBtn" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">确定写入</button>
+                </div>
             </div>
             <div class="absolute bottom-3 left-0 right-0 text-center text-white/60 text-xs pointer-events-none">滚轮缩放 · 拖拽平移 · ← → 翻页 · R 旋转 · Esc 关闭</div>
         </div>
@@ -166,8 +199,8 @@
         <div class="max-w-7xl mx-auto p-4 md:p-8">
             <header class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <h1 class="text-3xl font-bold text-gray-800 tracking-tight flex items-center gap-3 flex-wrap">PDF 页面编辑器 <span class="inline-block align-middle text-base font-bold text-white bg-blue-600 px-3 py-1 rounded-full shadow-sm tracking-wide" id="versionBadge">V5</span></h1>
-                    <p class="text-gray-500">支持双击放大、前移后移调顺序、旋转、拖拽签名与多种导出模式</p>
+                    <h1 class="text-3xl font-bold text-gray-800 tracking-tight flex items-center gap-3 flex-wrap">PDF 页面编辑器 <span class="inline-block align-middle text-base font-bold text-white bg-blue-600 px-3 py-1 rounded-full shadow-sm tracking-wide" id="versionBadge">V6</span></h1>
+                    <p class="text-gray-500">双击放大后可框选改字、前移后移调顺序、旋转、拖拽签名与多种导出模式</p>
                 </div>
                 <div class="flex items-center space-x-3 bg-white p-2 rounded-xl shadow-sm border border-gray-200">
                     <label class="text-xs font-bold text-gray-400 uppercase tracking-widest ml-2">文件名</label>
@@ -220,7 +253,7 @@
         </div>
         <script>
             pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-            const {PDFDocument, degrees} = PDFLib;
+            const {PDFDocument, degrees, rgb} = PDFLib;
 
             let pdfPages = [];
             let signatures = [];
@@ -284,6 +317,19 @@
                 zoomOutBtn: document.getElementById('zoomOutBtn'),
                 zoomRotateBtn: document.getElementById('zoomRotateBtn'),
                 zoomCloseBtn: document.getElementById('zoomCloseBtn'),
+                zoomCanvasWrap: document.getElementById('zoomCanvasWrap'),
+                zoomOverlay: document.getElementById('zoomOverlay'),
+                selBox: document.getElementById('selBox'),
+                editHint: document.getElementById('editHint'),
+                editPanel: document.getElementById('editPanel'),
+                editTextInput: document.getElementById('editTextInput'),
+                editFontSize: document.getElementById('editFontSize'),
+                editFontSizeLabel: document.getElementById('editFontSizeLabel'),
+                editToggleBtn: document.getElementById('editToggleBtn'),
+                editUndoBtn: document.getElementById('editUndoBtn'),
+                editClearBtn: document.getElementById('editClearBtn'),
+                editConfirmBtn: document.getElementById('editConfirmBtn'),
+                editCancelBtn: document.getElementById('editCancelBtn'),
                 reorderBar: document.getElementById('reorderBar'),
                 movePrevBtn: document.getElementById('movePrevBtn'),
                 moveNextBtn: document.getElementById('moveNextBtn'),
@@ -452,6 +498,7 @@
                                 fileBytes: new Uint8Array(originalBuffer),
                                 pageIndex: i - 1,
                                 signs: [],
+                                edits: [],
                                 rotation: 0,
                                 targetSize: 'Original',
                                 thumbnail: canvas.toDataURL('image/jpeg', 0.8)
@@ -705,6 +752,23 @@
 
                 for (const p of pages) {
                     const srcDoc = await PDFDocument.load(new Uint8Array(p.fileBytes).slice(0));
+                    // v6: 在原始页坐标系写回文字编辑（与 pdf.js 坐标一致，自动随缩放/旋转对齐）
+                    if (p.edits && p.edits.length) {
+                        const srcPage = srcDoc.getPage(p.pageIndex);
+                        for (const edit of p.edits) {
+                            try {
+                                srcPage.drawRectangle({
+                                    x: edit.x, y: edit.y, width: edit.w, height: edit.h,
+                                    color: rgb(1, 1, 1)
+                                });
+                                const bin = atob(edit.png.split(',')[1]);
+                                const pngBytes = new Uint8Array(bin.length);
+                                for (let bi = 0; bi < bin.length; bi++) pngBytes[bi] = bin.charCodeAt(bi);
+                                const img = await srcDoc.embedPng(pngBytes);
+                                srcPage.drawImage(img, { x: edit.x, y: edit.y, width: edit.w, height: edit.h });
+                            } catch (e) { console.error('写回编辑失败', e); }
+                        }
+                    }
                     const [copiedPage] = await pdfDoc.copyPages(srcDoc, [p.pageIndex]);
                     const {width: origW, height: origH} = copiedPage.getSize();
 
@@ -862,6 +926,8 @@
                 renderZoomPage();
             }
             function closeZoom() {
+                el.editPanel.classList.add('hidden');
+                el.selBox.classList.add('hidden');
                 el.zoomModal.classList.replace('flex', 'hidden');
             }
             async function renderZoomPage() {
@@ -884,8 +950,13 @@
                     const ctx = canvas.getContext('2d');
                     canvas.width = vp.width; canvas.height = vp.height;
                     await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
-                    // 应用平移
-                    canvas.style.transform = `translate(${zoomPanX}px, ${zoomPanY}px)`;
+                    // v6: 叠加本页文字编辑预览
+                    zoomVp = vp;
+                    const oc = el.zoomOverlay;
+                    oc.width = vp.width; oc.height = vp.height;
+                    drawEdits(vp);
+                    // 应用平移（作用于包裹层，两个 canvas 一起移动）
+                    el.zoomCanvasWrap.style.transform = `translate(${zoomPanX}px, ${zoomPanY}px)`;
                     el.zoomPageLabel.innerText = `第 ${zoomIndex + 1} / ${pdfPages.length} 页`;
                     el.zoomScaleLabel.innerText = Math.round(zoomScale * 100) + '%';
                 } catch (err) {
@@ -926,6 +997,7 @@
             let zPanning = false, zLastX = 0, zLastY = 0;
             el.zoomStage.addEventListener('mousedown', (e) => {
                 if (e.target !== el.zoomCanvas) return;
+                if (editMode) return; // v6: 编辑模式下交给框选处理，不平移
                 zPanning = true; zLastX = e.clientX; zLastY = e.clientY;
                 el.zoomCanvas.style.cursor = 'grabbing';
             });
@@ -933,7 +1005,7 @@
                 if (!zPanning) return;
                 zoomPanX += e.clientX - zLastX; zoomPanY += e.clientY - zLastY;
                 zLastX = e.clientX; zLastY = e.clientY;
-                el.zoomCanvas.style.transform = `translate(${zoomPanX}px, ${zoomPanY}px)`;
+                el.zoomCanvasWrap.style.transform = `translate(${zoomPanX}px, ${zoomPanY}px)`;
             });
             window.addEventListener('mouseup', () => { if (zPanning) { zPanning = false; el.zoomCanvas.style.cursor = 'grab'; } });
             el.zoomCanvas.style.cursor = 'grab';
@@ -949,6 +1021,162 @@
                 else if (e.key === '-') zoomStep(-0.25);
             });
             
+            // ============ v6 框选盖字编辑 ============
+            let editMode = false;
+            let editDragging = false;
+            let editStart = null, editCur = null;
+            let pendingEdit = null;
+            let zoomVp = null;
+            const editImageCache = new WeakMap();
+
+            function setEditMode(on) {
+                editMode = on;
+                el.editToggleBtn.textContent = on ? '✎ 编辑中' : '✎ 编辑文字';
+                el.editToggleBtn.classList.toggle('bg-emerald-600', on);
+                el.editToggleBtn.classList.toggle('hover:bg-emerald-700', on);
+                el.editToggleBtn.classList.toggle('bg-white/15', !on);
+                el.editToggleBtn.classList.toggle('hover:bg-white/25', !on);
+                el.editUndoBtn.classList.toggle('hidden', !on);
+                el.editClearBtn.classList.toggle('hidden', !on);
+                el.editHint.classList.toggle('hidden', !on);
+                el.zoomCanvas.style.cursor = on ? 'crosshair' : 'grab';
+                if (!on) { el.selBox.classList.add('hidden'); el.editPanel.classList.add('hidden'); }
+            }
+
+            // viewport.transform 是 2x3 仿射矩阵，手动求逆，不依赖 pdf.js 版本 API
+            function canvasToPdf(vp, cx, cy) {
+                const t = vp.transform;
+                const det = t[0] * t[3] - t[1] * t[2];
+                const dx = cx - t[4], dy = cy - t[5];
+                return { x: (t[3] * dx - t[2] * dy) / det, y: (-t[1] * dx + t[0] * dy) / det };
+            }
+            function pdfToCanvas(vp, px, py) {
+                const t = vp.transform;
+                return { x: t[0] * px + t[2] * py + t[4], y: t[1] * px + t[3] * py + t[5] };
+            }
+
+            // 缓存图片对象，避免每次重绘都重新解码
+            function cacheEditImage(edit) {
+                const img = new Image();
+                img.onload = () => { editImageCache.set(edit, img); if (zoomVp) drawEdits(zoomVp); };
+                img.src = edit.png;
+            }
+
+            // 把当前页所有编辑叠加到 overlay canvas
+            function drawEdits(vp) {
+                const oc = el.zoomOverlay;
+                const octx = oc.getContext('2d');
+                octx.clearRect(0, 0, oc.width, oc.height);
+                const page = pdfPages[zoomIndex];
+                if (!page || !page.edits || !page.edits.length) return;
+                for (const edit of page.edits) {
+                    const p1 = pdfToCanvas(vp, edit.x, edit.y + edit.h);
+                    const p2 = pdfToCanvas(vp, edit.x + edit.w, edit.y);
+                    const rx = Math.min(p1.x, p2.x), ry = Math.min(p1.y, p2.y);
+                    const rw = Math.abs(p2.x - p1.x), rh = Math.abs(p2.y - p1.y);
+                    octx.fillStyle = '#ffffff';
+                    octx.fillRect(rx, ry, rw, rh);
+                    const img = editImageCache.get(edit);
+                    if (img && img.complete && img.naturalWidth) octx.drawImage(img, rx, ry, rw, rh);
+                }
+            }
+
+            function updateSelBox() {
+                if (!editStart || !editCur) return;
+                const x = Math.min(editStart.x, editCur.x), y = Math.min(editStart.y, editCur.y);
+                const w = Math.abs(editCur.x - editStart.x), h = Math.abs(editCur.y - editStart.y);
+                const s = el.selBox;
+                s.style.left = x + 'px'; s.style.top = y + 'px';
+                s.style.width = w + 'px'; s.style.height = h + 'px';
+                s.classList.remove('hidden');
+            }
+
+            // 框选：在 zoomCanvas 上按下开始
+            el.zoomCanvas.addEventListener('mousedown', (e) => {
+                if (!editMode || el.zoomModal.classList.contains('hidden')) return;
+                if (!el.editPanel.classList.contains('hidden')) return;
+                e.stopPropagation();
+                e.preventDefault();
+                editDragging = true;
+                editStart = { x: e.offsetX, y: e.offsetY };
+                editCur = { x: e.offsetX, y: e.offsetY };
+                updateSelBox();
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (!editDragging) return;
+                const rect = el.zoomCanvas.getBoundingClientRect();
+                editCur = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+                updateSelBox();
+            });
+            window.addEventListener('mouseup', () => {
+                if (!editDragging) return;
+                editDragging = false;
+                const x1 = Math.min(editStart.x, editCur.x), y1 = Math.min(editStart.y, editCur.y);
+                const x2 = Math.max(editStart.x, editCur.x), y2 = Math.max(editStart.y, editCur.y);
+                editStart = editCur = null;
+                if (x2 - x1 < 6 || y2 - y1 < 6 || !zoomVp) { el.selBox.classList.add('hidden'); return; }
+                const a = canvasToPdf(zoomVp, x1, y1);
+                const b = canvasToPdf(zoomVp, x2, y2);
+                pendingEdit = {
+                    x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
+                    w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y)
+                };
+                el.editTextInput.value = '';
+                el.editFontSize.value = '0.85';
+                el.editFontSizeLabel.innerText = '85%';
+                el.editPanel.classList.remove('hidden');
+                el.editTextInput.focus();
+            });
+
+            el.editFontSize.oninput = () => { el.editFontSizeLabel.innerText = Math.round(parseFloat(el.editFontSize.value) * 100) + '%'; };
+            el.editToggleBtn.onclick = () => setEditMode(!editMode);
+            el.editCancelBtn.onclick = () => { el.editPanel.classList.add('hidden'); el.selBox.classList.add('hidden'); pendingEdit = null; };
+            el.editConfirmBtn.onclick = () => {
+                const text = el.editTextInput.value.trim();
+                if (!text || !pendingEdit) { el.editPanel.classList.add('hidden'); return; }
+                const ratio = parseFloat(el.editFontSize.value);
+                // 用浏览器系统字体把新字渲染成图片（中文日文都支持，无需外部字库）
+                const SCALE = 4;
+                const pw = Math.max(8, Math.round(pendingEdit.w * SCALE));
+                const ph = Math.max(8, Math.round(pendingEdit.h * SCALE));
+                const c = document.createElement('canvas');
+                c.width = pw; c.height = ph;
+                const cx2 = c.getContext('2d');
+                cx2.fillStyle = '#ffffff';
+                cx2.fillRect(0, 0, pw, ph);
+                let fs = Math.max(6, ph * ratio);
+                const fontStack = '"Microsoft YaHei","Yu Gothic","Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif';
+                cx2.font = fs + 'px ' + fontStack;
+                let tw = cx2.measureText(text).width;
+                if (tw > pw - 6) { fs = fs * (pw - 6) / tw; cx2.font = fs + 'px ' + fontStack; tw = cx2.measureText(text).width; }
+                cx2.fillStyle = '#000000';
+                cx2.textBaseline = 'middle';
+                cx2.fillText(text, 3, ph / 2);
+                const edit = Object.assign({}, pendingEdit, { text: text, png: c.toDataURL('image/png'), fontSizeRatio: ratio });
+                const page = pdfPages[zoomIndex];
+                page.edits.push(edit);
+                cacheEditImage(edit);
+                pendingEdit = null;
+                el.editPanel.classList.add('hidden');
+                el.selBox.classList.add('hidden');
+                drawEdits(zoomVp);
+                showMessage('已添加文字，导出 PDF 时生效');
+            };
+            el.editUndoBtn.onclick = () => {
+                const page = pdfPages[zoomIndex];
+                if (!page || !page.edits || !page.edits.length) { showMessage('本页没有可撤销的编辑'); return; }
+                page.edits.pop();
+                if (zoomVp) drawEdits(zoomVp);
+                showMessage('已撤销本页上一处编辑');
+            };
+            el.editClearBtn.onclick = () => {
+                const page = pdfPages[zoomIndex];
+                if (!page) return;
+                page.edits = [];
+                if (zoomVp) drawEdits(zoomVp);
+                showMessage('已清空本页全部编辑');
+            };
+
             // ============ v4 页面前移/后移 ============
             function movePage(dir) {
                 // dir: -1 前移, +1 后移
@@ -965,7 +1193,7 @@
             el.moveNextBtn.onclick = () => movePage(1);
             
             // ============ v5 版本号显示（单一常量，改这里即可全站同步）============
-            const APP_VERSION = 'V5';
+            const APP_VERSION = 'V6';
             (function () {
                 const badge = document.getElementById('versionBadge');
                 if (badge) badge.textContent = APP_VERSION;
