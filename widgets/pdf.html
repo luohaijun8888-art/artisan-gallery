@@ -203,7 +203,7 @@
         <div class="max-w-7xl mx-auto p-4 md:p-8">
             <header class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <h1 class="text-3xl font-bold text-gray-800 tracking-tight flex items-center gap-3 flex-wrap">PDF 页面编辑器 <span class="inline-block align-middle text-base font-bold text-white bg-blue-600 px-3 py-1 rounded-full shadow-sm tracking-wide" id="versionBadge">V8</span></h1>
+                    <h1 class="text-3xl font-bold text-gray-800 tracking-tight flex items-center gap-3 flex-wrap">PDF 页面编辑器 <span class="inline-block align-middle text-base font-bold text-white bg-blue-600 px-3 py-1 rounded-full shadow-sm tracking-wide" id="versionBadge">V9</span></h1>
                     <p class="text-gray-500">双击放大后可框选改字、前移后移调顺序、旋转、拖拽签名与多种导出模式</p>
                 </div>
                 <div class="flex items-center space-x-3 bg-white p-2 rounded-xl shadow-sm border border-gray-200">
@@ -258,7 +258,7 @@
         <script>
             pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
             const {PDFDocument, degrees, rgb} = PDFLib;
-            // === v8 常量：CMap/字体数据 + 真文字字体 + 对齐修复 ===
+            // === v9 常量：CMap/字体数据 + 真文字字体 + 预览/导出同字体 ===
             const PDF_CMAP_URL = 'https://unpkg.com/pdfjs-dist@3.11.174/cmaps/';
             const PDF_FONT_URL = 'https://unpkg.com/pdfjs-dist@3.11.174/standard_fonts/';
             const JP_FONT_URL = 'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf';
@@ -271,6 +271,20 @@
                     });
                 }
                 return jpFontBytesPromise;
+            }
+            // v9: 预览与导出用同一份字体字节注册成浏览器字体，保证字形/字间距完全一致
+            const PREVIEW_FONT_NAME = 'PDFEditFont';
+            let previewFontReady = false;
+            function ensurePreviewFont() {
+                if (previewFontReady) return Promise.resolve();
+                return getJpFontBytes().then(bytes => {
+                    const face = new FontFace(PREVIEW_FONT_NAME, bytes.slice(0));
+                    return face.load().then(loaded => {
+                        document.fonts.add(loaded);
+                        previewFontReady = true;
+                        if (zoomVp) drawEdits(zoomVp);
+                    });
+                }).catch(e => console.error('预览字体加载失败', e));
             }
 
             let pdfPages = [];
@@ -1090,7 +1104,7 @@
                 el.editClearBtn.classList.toggle('hidden', !on);
                 el.editHint.classList.toggle('hidden', !on);
                 el.zoomCanvas.style.cursor = on ? 'crosshair' : 'grab';
-                if (on) getJpFontBytes().catch(()=>{}); // v7: 打开编辑时后台预载日文字体
+                if (on) { getJpFontBytes().catch(()=>{}); ensurePreviewFont(); } // v9: 后台预载并注册预览字体
                 if (!on) { el.selBox.classList.add('hidden'); el.editPanel.classList.add('hidden'); }
             }
 
@@ -1120,7 +1134,8 @@
                 octx.clearRect(0, 0, oc.width, oc.height);
                 const page = pdfPages[zoomIndex];
                 if (!page || !page.edits || !page.edits.length) return;
-                const fontStack8 = '"Microsoft YaHei","Yu Gothic","Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif';
+                const fontStack8 = '"' + PREVIEW_FONT_NAME + '", sans-serif';
+                if (!previewFontReady) ensurePreviewFont();
                 for (const edit of page.edits) {
                     const p1 = pdfToCanvas(vp, edit.x, edit.y + edit.h);
                     const p2 = pdfToCanvas(vp, edit.x + edit.w, edit.y);
@@ -1129,7 +1144,7 @@
                     octx.fillStyle = '#ffffff';
                     octx.fillRect(rx, ry, rw, rh);
                     if (edit.mode === 'text' && edit.baseX != null) {
-                        // v8: 预览与导出同一套坐标——基线对齐、字号=PDF字号×缩放
+                        // v9: 预览与导出同一套坐标+同一款字体——基线/字号/字间距完全一致
                         const bl = pdfToCanvas(vp, edit.baseX, edit.baseY);
                         const fsPx = (edit.writeSize || edit.baseSize || 12) * Math.abs(vp.transform[0] || 1);
                         octx.font = fsPx + 'px ' + fontStack8;
@@ -1294,7 +1309,7 @@
             el.moveNextBtn.onclick = () => movePage(1);
             
             // ============ v5 版本号显示（单一常量，改这里即可全站同步）============
-            const APP_VERSION = 'V8';
+            const APP_VERSION = 'V9';
             (function () {
                 const badge = document.getElementById('versionBadge');
                 if (badge) badge.textContent = APP_VERSION;
