@@ -38,16 +38,25 @@
            导出顺序跟随新顺序；保留旋转/删除/签名/尺寸/全部导出功能。
      旧版原样保留：pdf_v1_原版备份.html
      ============================================================ -->
+<!-- ============================================================
+     PDF编辑器 v11 (2026-12-23) — 选择文件名文字 + 单页打包 ZIP
+     改动：双击放大后可用「🏷 选择文件名文字」框选 PDF 文字层内容作为本页名称
+           （只识别文字层，不识别图片），可手动修改/清除；
+           批量导出单页改为打包成 1 个 ZIP 一次下载，避免浏览器多文件下载拦截；
+           导出命名 = 原PDF文件名_选中文字_P页码.pdf（无选中文字则省略中段）。
+     旧版原样保留：pdf_v10_TTF字体统一.html（及 V6~V9）
+     ============================================================ -->
 <html lang="zh-CN">
     <head><script>try{document.documentElement.style.visibility='hidden';}catch(e){}</script><style>.wg-gate{position:fixed;inset:0;z-index:2147483647;visibility:visible;background:#FBFBFA;display:flex;align-items:center;justify-content:center;font-family:Inter,'Noto Serif SC',sans-serif}.wg-card{background:#fff;border:1px solid rgba(0,0,0,.06);border-radius:14px;padding:2rem 2.2rem;width:300px;max-width:86vw;box-shadow:0 20px 60px rgba(0,0,0,.08);text-align:center}.wg-title{font-size:12px;letter-spacing:.25em;text-transform:uppercase;color:#CC9933;margin-bottom:1.2rem}.wg-input{width:100%;padding:.7rem .9rem;border:1px solid #e5e5e0;border-radius:8px;font-size:14px;text-align:center;outline:none;margin-bottom:.9rem}.wg-input:focus{border-color:#CC9933}.wg-btn{width:100%;padding:.7rem;background:#161615;color:#fff;border:none;border-radius:8px;font-size:12px;letter-spacing:.15em;cursor:pointer}.wg-err{color:#d33;font-size:11px;margin-top:.6rem;display:none}</style>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>PDF 页面排列与签名编辑器 v8</title>
+        <title>PDF 页面排列与签名编辑器 V11</title>
         <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.js"></script>
         <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
         <script src="https://cdn.tailwindcss.com"></script>
+        <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
         <style>
             .page-card {
                 transition: transform 0.2s, box-shadow 0.2s;
@@ -163,6 +172,7 @@
                     <button id="zoomNextBtn" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-sm" title="下一页 (→)">下一页 ▶</button>
                 </div>
                 <div class="flex items-center gap-2">
+                    <button id="namePickToggleBtn" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-sm font-semibold" title="框选文字层内容作为本页文件名">🏷 选择文件名文字</button>
                     <button id="editToggleBtn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 transition-all text-sm font-semibold" title="开启/关闭文字编辑">✎ 编辑文字</button>
                     <button id="editUndoBtn" class="px-2 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-sm hidden" title="撤销本页上一处编辑">↶ 撤销</button>
                     <button id="editClearBtn" class="px-2 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition-all text-xs hidden" title="清除本页全部编辑">清空本页</button>
@@ -183,6 +193,17 @@
                 </div>
             </div>
             <div id="editHint" class="hidden absolute bottom-8 left-0 right-0 text-center text-emerald-300 text-xs pointer-events-none">框选文字→带出原文改真文字；框选图片→覆盖写入</div>
+            <div id="namePickHintBar" class="hidden absolute bottom-8 left-0 right-0 text-center text-amber-300 text-xs pointer-events-none">只识别 PDF 文字层 · 框选想用作文件名的文字（不识别图片）</div>
+            <div id="namePickPanel" class="hidden absolute z-20 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-2xl shadow-2xl p-5 w-[440px] max-w-[90vw]">
+                <div class="text-sm font-bold text-gray-700 mb-1">🏷 选择文件名文字</div>
+                <div class="text-xs text-gray-500 mb-2" id="namePickSourceHint">只读取 PDF 文字层；可手动修改后保存</div>
+                <textarea id="namePickInput" class="w-full border border-gray-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-amber-500" rows="2" placeholder="框选出的文字会显示在这里，可修改…"></textarea>
+                <div class="flex items-center gap-2 mt-4 justify-end">
+                    <button id="namePickClearBtn" class="px-3 py-2 mr-auto rounded-lg bg-gray-100 hover:bg-gray-200 text-xs text-gray-600">清除本页名称</button>
+                    <button id="namePickCancelBtn" class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-sm">取消</button>
+                    <button id="namePickSaveBtn" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold">保存名称</button>
+                </div>
+            </div>
             <div id="editPanel" class="hidden absolute z-10 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-2xl shadow-2xl p-5 w-[420px] max-w-[90vw]">
                 <div class="text-sm font-bold text-gray-700 mb-1" id="editModeTitle">输入新文字</div>
                 <div class="text-xs text-gray-500 mb-2" id="editSourceHint">已读出原文，改好后写入真文字</div>
@@ -203,7 +224,7 @@
         <div class="max-w-7xl mx-auto p-4 md:p-8">
             <header class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <h1 class="text-3xl font-bold text-gray-800 tracking-tight flex items-center gap-3 flex-wrap">PDF 页面编辑器 <span class="inline-block align-middle text-base font-bold text-white bg-blue-600 px-3 py-1 rounded-full shadow-sm tracking-wide" id="versionBadge">V10</span></h1>
+                    <h1 class="text-3xl font-bold text-gray-800 tracking-tight flex items-center gap-3 flex-wrap">PDF 页面编辑器 <span class="inline-block align-middle text-base font-bold text-white bg-blue-600 px-3 py-1 rounded-full shadow-sm tracking-wide" id="versionBadge">V11</span></h1>
                     <p class="text-gray-500">双击放大后可框选改字、前移后移调顺序、旋转、拖拽签名与多种导出模式</p>
                 </div>
                 <div class="flex items-center space-x-3 bg-white p-2 rounded-xl shadow-sm border border-gray-200">
@@ -218,7 +239,7 @@
                 <div class="h-8 w-[1px] bg-gray-200 mx-2 hidden sm:block"></div>
                 <button id="downloadBtn" class="bg-gray-900 hover:bg-black text-white px-5 py-2 rounded-xl font-semibold transition-all active:scale-95 disabled:opacity-30">导出合并 PDF</button>
                 <button id="downloadCurrentBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl font-semibold transition-all active:scale-95 disabled:opacity-30">导出当前页</button>
-                <button id="downloadAllSeparateBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl font-semibold transition-all active:scale-95 disabled:opacity-30">批量导出单页</button>
+                <button id="downloadAllSeparateBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl font-semibold transition-all active:scale-95 disabled:opacity-30">批量导出单页(ZIP)</button>
                 <button id="clearBtn" class="bg-red-50 text-red-500 hover:bg-red-500 hover:text-white w-10 h-10 rounded-xl flex items-center justify-center transition-all disabled:opacity-30 border border-red-100 ml-auto" disabled>✕</button>
                 <input type="file" id="fileInput" class="hidden" accept="application/pdf" multiple>
                 <input type="file" id="signInput" class="hidden" accept="image/png">
@@ -375,6 +396,14 @@
                 editCancelBtn: document.getElementById('editCancelBtn'),
                 editModeTitle: document.getElementById('editModeTitle'),
                 editSourceHint: document.getElementById('editSourceHint'),
+                namePickToggleBtn: document.getElementById('namePickToggleBtn'),
+                namePickHintBar: document.getElementById('namePickHintBar'),
+                namePickPanel: document.getElementById('namePickPanel'),
+                namePickSourceHint: document.getElementById('namePickSourceHint'),
+                namePickInput: document.getElementById('namePickInput'),
+                namePickSaveBtn: document.getElementById('namePickSaveBtn'),
+                namePickCancelBtn: document.getElementById('namePickCancelBtn'),
+                namePickClearBtn: document.getElementById('namePickClearBtn'),
                 reorderBar: document.getElementById('reorderBar'),
                 movePrevBtn: document.getElementById('movePrevBtn'),
                 moveNextBtn: document.getElementById('moveNextBtn'),
@@ -382,6 +411,8 @@
             };
 
             el.filenameInput.value = `PDF_Export_${new Date().toISOString().slice(0, 10)}`;
+            let userEditedFilename = false; // v11: 用户手动改过文件名后，不再被导入文件自动覆盖
+            el.filenameInput.oninput = () => { userEditedFilename = true; };
             el.uploadBtn.onclick = () => el.fileInput.click();
             el.uploadSignBtn.onclick = () => el.signInput.click();
             el.downloadBtn.onclick = () => exportPDF('merged');
@@ -520,6 +551,11 @@
                 showLoading('正在解析 PDF 页面...');
                 try {
                     for (const file of files) {
+                        const cleanSrcName = sanitizeFileName(file.name.replace(/\.pdf$/i, ''));
+                        if (!userEditedFilename && cleanSrcName) {
+                            el.filenameInput.value = cleanSrcName;
+                            userEditedFilename = true;
+                        }
                         const originalBuffer = await file.arrayBuffer();
                         const parsingCopy = originalBuffer.slice(0);
 
@@ -542,6 +578,8 @@
 
                             pdfPages.push({
                                 fileBytes: new Uint8Array(originalBuffer),
+                                sourceName: cleanSrcName, // v11: 每页记住来源 PDF 的文件名
+                                nameTag: '',             // v11: 本页从文字层选出的文件名文字
                                 pageIndex: i - 1,
                                 signs: [],
                                 edits: [],
@@ -788,6 +826,19 @@
                     const rotLabel = page.rotation !== 0 ? ` · ${page.rotation}°` : '';
                     foot.innerHTML = `<span>第 ${index + 1} 页 (${sizeLabel}${rotLabel})</span>${active ? '<span class="text-blue-500">正在编辑</span>' : ''}`;
                     card.appendChild(foot);
+                    if (page.nameTag) {
+                        const tagBar = document.createElement('div');
+                        tagBar.className = 'mt-1 flex items-center gap-1 bg-amber-50 border border-amber-200 rounded-lg px-1.5 py-1 text-[10px] text-amber-800';
+                        tagBar.innerHTML = '<span class="truncate flex-1" title="' + escapeHtml(page.nameTag) + '">🏷 ' + escapeHtml(page.nameTag) + '</span><button type="button" class="shrink-0 text-amber-600 hover:text-red-600 font-bold px-1" title="清除本页名称">✕</button>';
+                        tagBar.onclick = (e) => e.stopPropagation();
+                        tagBar.querySelector('button').onclick = (e) => {
+                            e.stopPropagation();
+                            page.nameTag = '';
+                            renderGrid();
+                            showMessage('已清除本页文件名文字');
+                        };
+                        card.appendChild(tagBar);
+                    }
                     el.pagesGrid.appendChild(card);
                 }
                 );
@@ -916,10 +967,32 @@
                 return await pdfDoc.save();
             }
 
-            function triggerDownload(bytes, filename) {
+            // === v11 文件名清洗与单页命名 ===
+            function escapeHtml(str) {
+                return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            }
+            function sanitizeFileName(str) {
+                return String(str || '')
+                    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+                    .replace(/\s+/g, ' ')
+                    .replace(/^[\s.]+|[\s.]+$/g, '')
+                    .slice(0, 60);
+            }
+            function buildPageFileName(page, index, used) {
+                const base = sanitizeFileName(page.sourceName || el.filenameInput.value || 'PDF_Export');
+                const tag = sanitizeFileName(page.nameTag || '');
+                const stem = (base + (tag ? '_' + tag : '')) + '_P' + (index + 1);
+                let name = stem + '.pdf', n = 2;
+                while (used && used.has(name.toLowerCase())) {
+                    name = stem + '_' + (n++) + '.pdf';
+                }
+                if (used) used.add(name.toLowerCase());
+                return name;
+            }
+            function triggerDownload(bytes, filename, mimeType) {
                 try {
                     const blob = new Blob([bytes],{
-                        type: 'application/pdf'
+                        type: mimeType || 'application/pdf'
                     });
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
@@ -941,22 +1014,33 @@
             async function exportPDF(mode) {
                 if (pdfPages.length === 0)
                     return;
+                if (mode === 'separate' && typeof JSZip === 'undefined') {
+                    showMessage('打包组件未加载，请刷新页面重试', true);
+                    return;
+                }
                 showLoading('正在准备 PDF 文件...');
                 try {
-                    const baseName = el.filenameInput.value || 'PDF_Export';
+                    const baseName = sanitizeFileName(el.filenameInput.value) || 'PDF_Export';
+                    const used = new Set();
 
                     if (mode === 'current') {
                         const bytes = await createPdfFromPages([pdfPages[activePageIndex]]);
-                        triggerDownload(bytes, `${baseName}_P${activePageIndex + 1}.pdf`);
+                        triggerDownload(bytes, buildPageFileName(pdfPages[activePageIndex], activePageIndex, used));
                         showMessage('当前页已导出');
                     } else if (mode === 'separate') {
+                        // v11: 全部单页打包成 1 个 ZIP，只触发一次下载，避免浏览器拦截多文件
+                        const zip = new JSZip();
                         for (let i = 0; i < pdfPages.length; i++) {
                             el.loadingText.innerText = `正在处理第 ${i + 1}/${pdfPages.length} 页...`;
                             const bytes = await createPdfFromPages([pdfPages[i]]);
-                            triggerDownload(bytes, `${baseName}_P${i + 1}.pdf`);
-                            await new Promise(r => setTimeout(r, 1000));
+                            zip.file(buildPageFileName(pdfPages[i], i, used), bytes);
                         }
-                        showMessage(`已成功导出 ${pdfPages.length} 个页面文件`);
+                        el.loadingText.innerText = '正在打包 ZIP...';
+                        const zipBytes = await zip.generateAsync({
+                            type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 1 }
+                        });
+                        triggerDownload(zipBytes, `${baseName}_单页.zip`, 'application/zip');
+                        showMessage(`已打包导出 ${pdfPages.length} 个单页 PDF（解压即得逐页文件）`);
                     } else if (mode === 'merged') {
                         const bytes = await createPdfFromPages(pdfPages);
                         triggerDownload(bytes, `${baseName}_Merged.pdf`);
@@ -993,7 +1077,11 @@
             }
             function closeZoom() {
                 el.editPanel.classList.add('hidden');
+                el.namePickPanel.classList.add('hidden');
+                el.namePickHintBar.classList.add('hidden');
                 el.selBox.classList.add('hidden');
+                if (typeof setEditMode === 'function') setEditMode(false);
+                if (typeof setNamePickMode === 'function') setNamePickMode(false);
                 el.zoomModal.classList.replace('flex', 'hidden');
             }
             async function renderZoomPage() {
@@ -1074,7 +1162,7 @@
             let zPanning = false, zLastX = 0, zLastY = 0;
             el.zoomStage.addEventListener('mousedown', (e) => {
                 if (e.target !== el.zoomCanvas) return;
-                if (editMode) return; // v6: 编辑模式下交给框选处理，不平移
+                if (editMode || namePickMode) return; // v6/v11: 编辑或取名模式下交给框选处理，不平移
                 zPanning = true; zLastX = e.clientX; zLastY = e.clientY;
                 el.zoomCanvas.style.cursor = 'grabbing';
             });
@@ -1098,16 +1186,88 @@
                 else if (e.key === '-') zoomStep(-0.25);
             });
             
-            // ============ v6 框选盖字编辑 ============
+            // ============ v6 框选盖字编辑 + v11 框选取文件名 ============
             let editMode = false;
             let editDragging = false;
+            let namePickMode = false;
+            let namePickDragging = false;
             let editStart = null, editCur = null;
             let pendingEdit = null;
             let zoomVp = null;
             const editImageCache = new WeakMap();
 
+            function setNamePickMode(on) {
+                namePickMode = on;
+                el.namePickToggleBtn.textContent = on ? '🏷 取名中' : '🏷 选择文件名文字';
+                el.namePickToggleBtn.classList.toggle('bg-amber-600', on);
+                el.namePickToggleBtn.classList.toggle('hover:bg-amber-700', on);
+                el.namePickToggleBtn.classList.toggle('bg-white/15', !on);
+                el.namePickToggleBtn.classList.toggle('hover:bg-white/25', !on);
+                el.namePickHintBar.classList.toggle('hidden', !on);
+                if (on) {
+                    setEditMode(false);
+                    el.namePickPanel.classList.add('hidden');
+                }
+                el.zoomCanvas.style.cursor = (on || editMode) ? 'crosshair' : 'grab';
+                if (!on) el.selBox.classList.add('hidden');
+            }
+            el.namePickToggleBtn.onclick = () => setNamePickMode(!namePickMode);
+            el.namePickCancelBtn.onclick = () => {
+                el.namePickPanel.classList.add('hidden');
+                el.selBox.classList.add('hidden');
+            };
+            el.namePickClearBtn.onclick = () => {
+                const page = pdfPages[zoomIndex];
+                if (page) page.nameTag = '';
+                el.namePickPanel.classList.add('hidden');
+                el.selBox.classList.add('hidden');
+                renderGrid();
+                showMessage('已清除本页文件名文字');
+            };
+            el.namePickSaveBtn.onclick = () => {
+                const val = sanitizeFileName(el.namePickInput.value);
+                const page = pdfPages[zoomIndex];
+                if (page) page.nameTag = val;
+                el.namePickPanel.classList.add('hidden');
+                el.selBox.classList.add('hidden');
+                renderGrid();
+                showMessage(val ? '已保存本页文件名文字' : '已清除本页文件名文字');
+            };
+
+            // v11: 只从 PDF 文字层提取框选区域内的文字，不识别图片
+            function handleNamePickBox(a, b) {
+                const page = pdfPages[zoomIndex];
+                const items = (page && page.textItems) || [];
+                const rx = Math.min(a.x, b.x), ry = Math.min(a.y, b.y);
+                const rw = Math.abs(b.x - a.x), rh = Math.abs(b.y - a.y);
+                const inside = items.filter(it => {
+                    const right = it.x + (it.w || it.size * it.str.length);
+                    const top = it.y - it.size * 0.85;
+                    const bottom = it.y + it.size * 0.15;
+                    return !(right < rx - 2 || it.x > rx + rw + 2 || bottom < ry - 2 || top > ry + rh + 2);
+                });
+                if (!inside.length) {
+                    el.selBox.classList.add('hidden');
+                    showMessage('此处没有文字层，请换位置框选', true);
+                    return;
+                }
+                inside.sort((m, n) => Math.abs(n.y - m.y) > 3 ? n.y - m.y : m.x - n.x);
+                const lines = [];
+                for (const it of inside) {
+                    const last = lines[lines.length - 1];
+                    if (last && Math.abs(last.y - it.y) <= 3) last.items.push(it);
+                    else lines.push({ y: it.y, items: [it] });
+                }
+                const picked = lines.map(l => l.items.sort((m, n) => m.x - n.x).map(i => i.str).join('')).join(' ');
+                el.namePickInput.value = picked;
+                el.namePickSourceHint.textContent = '已从文字层识别 ' + inside.length + ' 段文字，可修改后保存';
+                el.namePickPanel.classList.remove('hidden');
+                el.namePickInput.focus();
+            }
+
             function setEditMode(on) {
                 editMode = on;
+                if (on && namePickMode) setNamePickMode(false);
                 el.editToggleBtn.textContent = on ? '✎ 编辑中' : '✎ 编辑文字';
                 el.editToggleBtn.classList.toggle('bg-emerald-600', on);
                 el.editToggleBtn.classList.toggle('hover:bg-emerald-700', on);
@@ -1184,32 +1344,36 @@
                 s.classList.remove('hidden');
             }
 
-            // 框选：在 zoomCanvas 上按下开始
+            // 框选：在 zoomCanvas 上按下开始（v11: 编辑 / 取名共用）
             el.zoomCanvas.addEventListener('mousedown', (e) => {
-                if (!editMode || el.zoomModal.classList.contains('hidden')) return;
-                if (!el.editPanel.classList.contains('hidden')) return;
+                if (el.zoomModal.classList.contains('hidden')) return;
+                if (!editMode && !namePickMode) return;
+                if (!el.editPanel.classList.contains('hidden') || !el.namePickPanel.classList.contains('hidden')) return;
                 e.stopPropagation();
                 e.preventDefault();
-                editDragging = true;
+                if (namePickMode) namePickDragging = true;
+                else editDragging = true;
                 editStart = { x: e.offsetX, y: e.offsetY };
                 editCur = { x: e.offsetX, y: e.offsetY };
                 updateSelBox();
             });
             window.addEventListener('mousemove', (e) => {
-                if (!editDragging) return;
+                if (!editDragging && !namePickDragging) return;
                 const rect = el.zoomCanvas.getBoundingClientRect();
                 editCur = { x: e.clientX - rect.left, y: e.clientY - rect.top };
                 updateSelBox();
             });
             window.addEventListener('mouseup', () => {
-                if (!editDragging) return;
-                editDragging = false;
+                if (!editDragging && !namePickDragging) return;
+                const isNamePick = namePickDragging;
+                editDragging = namePickDragging = false;
                 const x1 = Math.min(editStart.x, editCur.x), y1 = Math.min(editStart.y, editCur.y);
                 const x2 = Math.max(editStart.x, editCur.x), y2 = Math.max(editStart.y, editCur.y);
                 editStart = editCur = null;
                 if (x2 - x1 < 6 || y2 - y1 < 6 || !zoomVp) { el.selBox.classList.add('hidden'); return; }
                 const a = canvasToPdf(zoomVp, x1, y1);
                 const b = canvasToPdf(zoomVp, x2, y2);
+                if (isNamePick) { handleNamePickBox(a, b); return; }
                 pendingEdit = {
                     x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
                     w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y)
@@ -1325,7 +1489,7 @@
             el.moveNextBtn.onclick = () => movePage(1);
             
             // ============ v5 版本号显示（单一常量，改这里即可全站同步）============
-            const APP_VERSION = 'V10';
+            const APP_VERSION = 'V11';
             (function () {
                 const badge = document.getElementById('versionBadge');
                 if (badge) badge.textContent = APP_VERSION;
