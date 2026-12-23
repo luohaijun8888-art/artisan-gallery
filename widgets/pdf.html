@@ -203,7 +203,7 @@
         <div class="max-w-7xl mx-auto p-4 md:p-8">
             <header class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <h1 class="text-3xl font-bold text-gray-800 tracking-tight flex items-center gap-3 flex-wrap">PDF 页面编辑器 <span class="inline-block align-middle text-base font-bold text-white bg-blue-600 px-3 py-1 rounded-full shadow-sm tracking-wide" id="versionBadge">V9</span></h1>
+                    <h1 class="text-3xl font-bold text-gray-800 tracking-tight flex items-center gap-3 flex-wrap">PDF 页面编辑器 <span class="inline-block align-middle text-base font-bold text-white bg-blue-600 px-3 py-1 rounded-full shadow-sm tracking-wide" id="versionBadge">V10</span></h1>
                     <p class="text-gray-500">双击放大后可框选改字、前移后移调顺序、旋转、拖拽签名与多种导出模式</p>
                 </div>
                 <div class="flex items-center space-x-3 bg-white p-2 rounded-xl shadow-sm border border-gray-200">
@@ -257,22 +257,33 @@
         </div>
         <script>
             pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-            const {PDFDocument, degrees, rgb} = PDFLib;
-            // === v9 常量：CMap/字体数据 + 真文字字体 + 预览/导出同字体 ===
+            const {PDFDocument, degrees, rgb, setCharacterSpacing, setWordSpacing} = PDFLib;
+            // === v10 常量：CMap/字体数据 + 静态 TrueType 字体（去 GSUB/GPOS）+ 预览/导出同字体 ===
             const PDF_CMAP_URL = 'https://unpkg.com/pdfjs-dist@3.11.174/cmaps/';
             const PDF_FONT_URL = 'https://unpkg.com/pdfjs-dist@3.11.174/standard_fonts/';
-            const JP_FONT_URL = 'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf';
+            const JP_FONT_URLS = [
+                'assets/NotoSansSC-Static400-NoGSUB.ttf',
+                'https://luohaijun8888-art.github.io/artisan-gallery/widgets/assets/NotoSansSC-Static400-NoGSUB.ttf',
+                'https://cdn.jsdelivr.net/gh/luohaijun8888-art/artisan-gallery@main/widgets/assets/NotoSansSC-Static400-NoGSUB.ttf'
+            ];
             let jpFontBytesPromise = null;
             function getJpFontBytes() {
                 if (!jpFontBytesPromise) {
-                    jpFontBytesPromise = fetch(JP_FONT_URL).then(r => {
-                        if (!r.ok) throw new Error('字体下载失败 ' + r.status);
-                        return r.arrayBuffer();
-                    });
+                    jpFontBytesPromise = (async () => {
+                        let lastErr = null;
+                        for (const u of JP_FONT_URLS) {
+                            try {
+                                const r = await fetch(u);
+                                if (!r.ok) throw new Error('HTTP ' + r.status);
+                                return await r.arrayBuffer();
+                            } catch (e) { lastErr = e; }
+                        }
+                        throw lastErr || new Error('字体下载失败');
+                    })();
                 }
                 return jpFontBytesPromise;
             }
-            // v9: 预览与导出用同一份字体字节注册成浏览器字体，保证字形/字间距完全一致
+            // v10: 预览与导出用同一份静态 TrueType 字体字节；已剥离 GSUB/GPOS，避免数字被替换成无宽度字形
             const PREVIEW_FONT_NAME = 'PDFEditFont';
             let previewFontReady = false;
             function ensurePreviewFont() {
@@ -805,6 +816,8 @@
                                     color: rgb(1, 1, 1)
                                 });
                                 if (edit.mode === 'text' && jpFont) {
+                                    // v10: 显式清零原 PDF 遗留的字符/词间距，避免新字被拉开
+                                    srcPage.pushOperators(setCharacterSpacing(0), setWordSpacing(0));
                                     // v8: 不再按框宽缩小字号；用原文实际字号+同基线写回，与预览一致
                                     const size = edit.writeSize || edit.baseSize || edit.detectedSize || 12;
                                     srcPage.drawText(edit.text, {
@@ -1104,7 +1117,7 @@
                 el.editClearBtn.classList.toggle('hidden', !on);
                 el.editHint.classList.toggle('hidden', !on);
                 el.zoomCanvas.style.cursor = on ? 'crosshair' : 'grab';
-                if (on) { getJpFontBytes().catch(()=>{}); ensurePreviewFont(); } // v9: 后台预载并注册预览字体
+                if (on) { getJpFontBytes().catch(()=>{}); ensurePreviewFont(); } // v10: 后台预载并注册静态 TTF 预览字体
                 if (!on) { el.selBox.classList.add('hidden'); el.editPanel.classList.add('hidden'); }
             }
 
@@ -1144,10 +1157,13 @@
                     octx.fillStyle = '#ffffff';
                     octx.fillRect(rx, ry, rw, rh);
                     if (edit.mode === 'text' && edit.baseX != null) {
-                        // v9: 预览与导出同一套坐标+同一款字体——基线/字号/字间距完全一致
+                        // v10: 预览与导出同一套坐标+同一款静态 TTF——基线/字号/字间距完全一致
                         const bl = pdfToCanvas(vp, edit.baseX, edit.baseY);
                         const fsPx = (edit.writeSize || edit.baseSize || 12) * Math.abs(vp.transform[0] || 1);
                         octx.font = fsPx + 'px ' + fontStack8;
+                        // v10: 关闭浏览器字距微调与额外字距，与 pdf-lib 导出一致
+                        octx.fontKerning = 'none';
+                        octx.letterSpacing = '0px';
                         octx.textBaseline = 'alphabetic';
                         octx.fillStyle = '#000000';
                         octx.fillText(edit.text, bl.x, bl.y);
@@ -1309,7 +1325,7 @@
             el.moveNextBtn.onclick = () => movePage(1);
             
             // ============ v5 版本号显示（单一常量，改这里即可全站同步）============
-            const APP_VERSION = 'V9';
+            const APP_VERSION = 'V10';
             (function () {
                 const badge = document.getElementById('versionBadge');
                 if (badge) badge.textContent = APP_VERSION;
